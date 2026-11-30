@@ -225,6 +225,14 @@ with engine.begin() as connection:
     connection.execute(
         text(
             """
+            ALTER TABLE promotions
+            ADD COLUMN IF NOT EXISTS image_url VARCHAR(500)
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
             ALTER TABLE baths
             ADD COLUMN IF NOT EXISTS time_tariffs JSONB
             """

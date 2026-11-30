@@ -475,6 +475,7 @@ def serialize_promotion_brief(
         "id": promo.id,
         "name": promo.name,
         "description": promo.description,
+        "image_url": promo.image_url,
         "is_active": promo.is_active,
         "promotion_type": getattr(promo, "promotion_type", None) or "standard",
         "birthday_window_days": promo.birthday_window_days,

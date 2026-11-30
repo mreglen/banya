@@ -14,6 +14,7 @@ import LandingNotFound from './pages/Home/LandingNotFound/LandingNotFound';
 import Baths from './pages/Baths/Baths';
 import Booking from './pages/Booking/Booking';
 import BathsCard from './pages/Baths/BathsCard/BathsCard';
+import PromotionsPage from './pages/Promotions/PromotionsPage';
 import AdminLogin from './pages/Admin/AdminLogin/AdminLogin';
 import PrivateRoute from './components/PrivateRoute';
 import Admin from './pages/Admin/Admin';
@@ -147,6 +148,7 @@ function AppWithLayout() {
         <Route path="/categories/:categoryId/products" element={<WebsiteCategoryProductsPage />} />
         <Route path="/baths" element={<Baths />} />
         <Route path="/baths/:slug" element={<BathsCard />} />
+        <Route path="/promotions" element={<PromotionsPage />} />
         {/* Оставляем как резерв, но убираем из меню */}
         <Route path="/booking" element={<Booking />} />
         <Route path="/contacts" element={<Contacts />} />

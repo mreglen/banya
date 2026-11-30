@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useCreatePromotionMutation, useUpdatePromotionMutation, useGetPromotionsQuery } from '../../../redux/slices/promotionsApiSlice';
 import ProductSelectorModal from './ProductSelectorModal';
+import { prepareImageForUpload } from '../../../utils/imageProcessing';
+
+const SERVER_BASE_URL = process.env.REACT_APP_API_URL ? process.env.REACT_APP_API_URL.replace('/api', '') : (window.location.origin || 'http://127.0.0.1:8000');
 
 function PromotionModal({ isOpen, onClose, promotion = null }) {
   const [createPromotion] = useCreatePromotionMutation();
@@ -13,6 +16,7 @@ function PromotionModal({ isOpen, onClose, promotion = null }) {
   const [formData, setFormData] = useState({
     name: '',
     description: '',
+    image_url: '',
     is_active: true,
     promotion_type: 'standard',
     birthday_window_days: 7,
@@ -39,6 +43,7 @@ function PromotionModal({ isOpen, onClose, promotion = null }) {
         setFormData({
           name: promotion.name || '',
           description: promotion.description || '',
+          image_url: promotion.image_url || '',
           is_active: promotion.is_active ?? true,
           promotion_type: promotion.promotion_type || 'standard',
           birthday_window_days: promotion.birthday_window_days ?? 7,
@@ -61,6 +66,7 @@ function PromotionModal({ isOpen, onClose, promotion = null }) {
         setFormData({
           name: '',
           description: '',
+          image_url: '',
           is_active: true,
           promotion_type: 'standard',
           birthday_window_days: 7,
@@ -153,59 +159,78 @@ function PromotionModal({ isOpen, onClose, promotion = null }) {
       )
     }));
   };
-  
-  // Отправка формы
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const prepared = await prepareImageForUpload(file);
+      const formDataImage = new FormData();
+      formDataImage.append('file', prepared);
+      const id = promotion?.id;
+      if (!id) {
+        alert('Сначала сохраните акцию, затем загрузите фото');
+        return;
+      }
+      const response = await fetch(`${SERVER_BASE_URL}/api/promotions/${id}/photo`, {
+        method: 'POST',
+        body: formDataImage,
+      });
+      if (!response.ok) throw new Error('Ошибка загрузки');
+      const data = await response.json();
+      setFormData((prev) => ({ ...prev, image_url: data.image_url }));
+    } catch (err) {
+      console.error(err);
+      alert('Не удалось загрузить фото');
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const payload = {
+      ...formData,
+      promotion_type: template === 'birthday' ? 'birthday' : (formData.promotion_type || 'standard'),
+      birthday_window_days: template === 'birthday'
+        ? Number(formData.birthday_window_days ?? 7)
+        : null,
+      reward_mode: template === 'birthday' ? formData.reward_mode : null,
+      discount_percent: formData.discount_percent === '' || formData.discount_percent == null
+        ? null
+        : Number(formData.discount_percent),
+      discount_amount: formData.discount_amount === '' || formData.discount_amount == null
+        ? null
+        : Number(formData.discount_amount),
+      valid_from: formData.valid_from || null,
+      valid_until: formData.valid_until || null,
+      applicable_weekdays: formData.applicable_weekdays.length > 0 ? formData.applicable_weekdays : null,
+      gift_products: formData.gift_products.map(gp => ({
+        product_id: gp.product_id,
+        quantity: gp.quantity
+      })),
+      incompatible_promotion_ids: formData.incompatible_promotion_ids.length
+        ? formData.incompatible_promotion_ids.map(Number)
+        : [],
+    };
+
+    if (template !== 'birthday') {
+      payload.birthday_window_days = null;
+      payload.reward_mode = null;
+      if (!payload.discount_percent && !payload.discount_amount) {
+        payload.discount_percent = null;
+        payload.discount_amount = null;
+      }
+    }
 
     try {
-      const payload = {
-        ...formData,
-        promotion_type: template === 'birthday' ? 'birthday' : (formData.promotion_type || 'standard'),
-        birthday_window_days: template === 'birthday'
-          ? Number(formData.birthday_window_days ?? 7)
-          : null,
-        reward_mode: template === 'birthday' ? formData.reward_mode : null,
-        discount_percent: formData.discount_percent === '' || formData.discount_percent == null
-          ? null
-          : Number(formData.discount_percent),
-        discount_amount: formData.discount_amount === '' || formData.discount_amount == null
-          ? null
-          : Number(formData.discount_amount),
-        valid_from: formData.valid_from || null,
-        valid_until: formData.valid_until || null,
-        applicable_weekdays: formData.applicable_weekdays.length > 0 ? formData.applicable_weekdays : null,
-        gift_products: formData.gift_products.map(gp => ({
-          product_id: gp.product_id,
-          quantity: gp.quantity
-        })),
-        incompatible_promotion_ids: formData.incompatible_promotion_ids.length
-          ? formData.incompatible_promotion_ids.map(Number)
-          : [],
-      };
-
-      if (template !== 'birthday') {
-        payload.birthday_window_days = null;
-        payload.reward_mode = null;
-        if (!payload.discount_percent && !payload.discount_amount) {
-          payload.discount_percent = null;
-          payload.discount_amount = null;
-        }
-      }
-
-      let resultId;
       if (isEditing) {
-        await updatePromotion({ id: promotion.id, ...payload }).unwrap();
-        resultId = promotion.id;
+        await updatePromotion({ promotion_id: promotion.id, ...payload }).unwrap();
       } else {
-        const result = await createPromotion(payload).unwrap();
-        resultId = result.id;
+        await createPromotion(payload).unwrap();
       }
-      
       onClose();
-    } catch (error) {
-      console.error('Ошибка сохранения акции:', error);
-      alert(error.data?.detail || 'Не удалось сохранить акцию');
+    } catch (err) {
+      console.error(err);
+      alert(err.data?.detail || 'Ошибка при сохранении акции');
     }
   };
 
@@ -282,6 +307,26 @@ function PromotionModal({ isOpen, onClose, promotion = null }) {
           {/* Шаг 2 и 3: Условия и подарки */}
           {(isEditing || template) && (
             <>
+              {/* Фото акции */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Фото акции</label>
+                {formData.image_url ? (
+                  <div className="relative w-48 h-32 mb-2">
+                    <img
+                      src={`${SERVER_BASE_URL}${formData.image_url}`}
+                      alt="Акция"
+                      className="w-full h-full object-cover rounded-lg border border-gray-200"
+                    />
+                  </div>
+                ) : null}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm"
+                />
+              </div>
+
               {/* Название */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Название акции *</label>

@@ -791,6 +791,7 @@ class PromotionGiftProductCreate(BaseModel):
 class PromotionCreate(BaseModel):
     name: str
     description: Optional[str] = None
+    image_url: Optional[str] = None
     is_active: bool = True
     
     # Условия
@@ -815,6 +816,7 @@ class PromotionCreate(BaseModel):
 class PromotionUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
+    image_url: Optional[str] = None
     is_active: Optional[bool] = None
     
     min_hours: Optional[int] = None
@@ -848,6 +850,7 @@ class PromotionResponse(BaseModel):
     id: int
     name: str
     description: Optional[str]
+    image_url: Optional[str]
     is_active: bool
     
     min_hours: Optional[int]
@@ -878,6 +881,7 @@ class PromotionBrief(BaseModel):
     id: int
     name: str
     description: Optional[str] = None
+    image_url: Optional[str] = None
     min_hours: Optional[int] = None
     min_guests: Optional[int] = None
     min_amount: Optional[float] = None

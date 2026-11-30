@@ -1,6 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from sqlalchemy.orm import Session
 from typing import List
+from pathlib import Path
+import hashlib
 from app.database import get_db
 from app.models import Promotion, PromotionGiftProduct, Product
 from app.schemas import (
@@ -14,9 +16,13 @@ from app.promotion_utils import (
     get_incompatible_promotion_ids,
     set_promotion_incompatibilities,
 )
+from app.image_utils import process_image_to_webp
 from datetime import date
 
 router = APIRouter()
+
+UPLOAD_DIR = Path("uploads/photos/promotions")
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _build_gift_products(db: Session, promo: Promotion) -> List[PromotionGiftProductResponse]:
@@ -37,6 +43,7 @@ def _build_promotion_response(db: Session, promo: Promotion) -> PromotionRespons
         id=promo.id,
         name=promo.name,
         description=promo.description,
+        image_url=promo.image_url,
         is_active=promo.is_active,
         min_hours=promo.min_hours,
         min_guests=promo.min_guests,
@@ -351,4 +358,33 @@ def delete_promotion(
 
     db.delete(promo)
     db.commit()
+
+
+@router.post("/promotions/{promotion_id}/photo")
+def upload_promotion_photo(
+    promotion_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user = Depends(get_current_user)
+):
+    promo = db.query(Promotion).filter(Promotion.id == promotion_id).first()
+    if not promo:
+        raise HTTPException(status_code=404, detail="Акция не найдена")
+
+    content = file.file.read()
+    try:
+        webp_bytes = process_image_to_webp(content)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Не удалось обработать изображение")
+
+    file_hash = hashlib.sha256(webp_bytes).hexdigest()[:16]
+    unique_filename = f"{file_hash}.webp"
+    filepath = UPLOAD_DIR / unique_filename
+    with open(filepath, "wb") as f:
+        f.write(webp_bytes)
+    image_url = f"/uploads/photos/promotions/{unique_filename}"
+
+    promo.image_url = image_url
+    db.commit()
+    return {"image_url": image_url}
     return None
