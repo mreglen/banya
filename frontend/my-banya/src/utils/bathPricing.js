@@ -15,23 +15,6 @@ export function isoWeekday(date) {
   return ((date.getDay() + 6) % 7) + 1;
 }
 
-// Праздничные дни РФ (нерабочие праздники): 1–8 янв, 23 фев, 8 мар, 1 и 9 мая, 12 июн, 4 ноя
-const RU_HOLIDAYS = [
-  ...Array.from({ length: 8 }, (_, i) => `01-${String(i + 1).padStart(2, '0')}`),
-  '02-23',
-  '03-08',
-  '05-01',
-  '05-09',
-  '06-12',
-  '11-04',
-];
-
-export function isHolidayDate(date) {
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const dd = String(date.getDate()).padStart(2, '0');
-  return RU_HOLIDAYS.includes(`${mm}-${dd}`);
-}
-
 export function timeInInterval(minutes, fromHm, toHm) {
   const fromM = parseHm(fromHm);
   const toM = parseHm(toHm);
@@ -92,10 +75,51 @@ function slotsForDateTime(bath, dt) {
   return null;
 }
 
+function toYmd(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getDatePrices(tariffs) {
+  if (!tariffs || typeof tariffs !== 'object') return [];
+  const list = tariffs.date_prices;
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    (e) =>
+      e &&
+      typeof e.start === 'string' &&
+      typeof e.end === 'string' &&
+      Number(e.price) > 0
+  );
+}
+
+export function datePriceForDateTime(bath, dt) {
+  const tariffs = bath?.time_tariffs;
+  const ymd = toYmd(dt);
+  for (const entry of getDatePrices(tariffs)) {
+    if (entry.start <= ymd && ymd <= entry.end) {
+      return Number(entry.price);
+    }
+  }
+  return null;
+}
+
+export function formatDatePriceLabel(entry) {
+  const fmt = (ymd) => {
+    const [y, m, d] = ymd.split('-');
+    return `${d}.${m}.${y}`;
+  };
+  return entry.start === entry.end
+    ? fmt(entry.start)
+    : `${fmt(entry.start)} — ${fmt(entry.end)}`;
+}
+
 export function priceForDateTime(bath, dt) {
-  const holidayPrice = Number(bath?.cost_holiday);
-  if (holidayPrice > 0 && isHolidayDate(dt)) {
-    return holidayPrice;
+  const rangePrice = datePriceForDateTime(bath, dt);
+  if (rangePrice != null) {
+    return rangePrice;
   }
   const isWknd = isWeekendDate(dt);
   const slots = slotsForDateTime(bath, dt);

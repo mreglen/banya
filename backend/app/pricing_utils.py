@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Optional, Tuple, List, Dict
-
-from app.holiday_utils import is_holiday
 
 SEGMENT_MINUTES = 30
 
@@ -69,10 +67,35 @@ def _get_slots(bath, dt: datetime) -> List[Dict[str, Any]]:
     return [{"from": "00:00", "to": "00:00", "price": price}]
 
 
+def _get_date_prices(tariffs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    if isinstance(tariffs, dict):
+        entries = tariffs.get("date_prices")
+        if isinstance(entries, list):
+            return [e for e in entries if isinstance(e, dict)]
+    return []
+
+
+def _date_price_for(bath, dt: datetime) -> Optional[int]:
+    """Плоская цена ₽/час для произвольного диапазона дат (YYYY-MM-DD, включительно)."""
+    tariffs = getattr(bath, "time_tariffs", None) or {}
+    if not isinstance(tariffs, dict):
+        return None
+    today = dt.date()
+    for entry in _get_date_prices(tariffs):
+        try:
+            start = date.fromisoformat(str(entry.get("start")))
+            end = date.fromisoformat(str(entry.get("end")))
+        except (TypeError, ValueError):
+            continue
+        if start <= today <= end and int(entry.get("price") or 0) > 0:
+            return int(entry["price"])
+    return None
+
+
 def _price_for_datetime(bath, dt: datetime) -> int:
-    holiday_price = getattr(bath, "cost_holiday", None)
-    if holiday_price and is_holiday(dt):
-        return int(holiday_price)
+    range_price = _date_price_for(bath, dt)
+    if range_price:
+        return range_price
     is_wknd = is_weekend(dt)
     slots = _get_slots(bath, dt)
     if len(slots) == 1 and slots[0].get("from") == "00:00" and slots[0].get("to") == "00:00":
@@ -189,10 +212,31 @@ def validate_time_tariffs(time_tariffs: Optional[dict]) -> None:
             raise ValueError(f"{label}: slots должен быть массивом")
         _validate_intervals_cover_day(slots, label)
 
+    date_prices = time_tariffs.get("date_prices")
+    if date_prices is None:
+        return
+    if not isinstance(date_prices, list):
+        raise ValueError("time_tariffs.date_prices должен быть массивом")
+    for idx, entry in enumerate(date_prices):
+        label = f"Период #{idx + 1}"
+        if not isinstance(entry, dict):
+            raise ValueError(f"{label} должен быть объектом")
+        try:
+            start = date.fromisoformat(str(entry.get("start")))
+            end = date.fromisoformat(str(entry.get("end")))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{label}: укажите даты в формате YYYY-MM-DD") from exc
+        if start > end:
+            raise ValueError(f"{label}: дата начала не может быть позже даты окончания")
+        if int(entry.get("price") or 0) <= 0:
+            raise ValueError(f"{label}: цена должна быть больше 0")
+
 
 def daytime_price_from_slots(slots: List[Dict[str, Any]]) -> Optional[int]:
     if not slots:
         return None
+    if len(slots) == 1 and slots[0].get("from") == "00:00" and slots[0].get("to") == "00:00":
+        return int(slots[0]["price"])
     daytime = [s for s in slots if _parse_hm(s["from"]) < _parse_hm(s["to"])]
     if not daytime:
         return None

@@ -126,6 +126,24 @@ function TariffGroupEditor({ index, group, allGroups, onChange, onRemove }) {
     onChange({ ...group, slots });
   };
 
+  const slots = group.slots || [];
+  const isFlat =
+    slots.length === 1 && slots[0].from === '00:00' && slots[0].to === '00:00';
+  const flatPrice = isFlat ? slots[0].price : '';
+
+  const toggleFlat = (enabled) => {
+    if (enabled) {
+      const price = isFlat ? slots[0].price : slots.find((s) => s.from < s.to)?.price || slots[0]?.price || 0;
+      updateSlots([{ from: '00:00', to: '00:00', price }]);
+    } else {
+      const price = isFlat ? slots[0].price : slots.find((s) => s.from < s.to)?.price || 0;
+      updateSlots([
+        { from: '08:00', to: '17:00', price },
+        { from: '17:00', to: '08:00', price },
+      ]);
+    }
+  };
+
   const daysLabel = groupDaysLabel(group.days);
   const canRemove = allGroups.length > 1;
 
@@ -179,11 +197,37 @@ function TariffGroupEditor({ index, group, allGroups, onChange, onRemove }) {
           )}
         </div>
       </div>
-      <TimeTariffEditor
-        title="Тарифы по времени"
-        slots={group.slots || []}
-        onChange={updateSlots}
-      />
+      <div className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          id={`flat-${index}`}
+          checked={isFlat}
+          onChange={(e) => toggleFlat(e.target.checked)}
+          className="w-4 h-4 text-green-600 rounded focus:ring-green-500"
+        />
+        <label htmlFor={`flat-${index}`} className="text-sm text-gray-700 cursor-pointer">
+          Одна цена на весь день (круглосуточно)
+        </label>
+      </div>
+      {isFlat ? (
+        <div className="max-w-xs">
+          <label className="block text-xs text-gray-500 mb-1">Цена, ₽/час</label>
+          <input
+            type="number"
+            min="1"
+            value={flatPrice}
+            onChange={(e) => updateSlots([{ from: '00:00', to: '00:00', price: Number(e.target.value) }])}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
+            required
+          />
+        </div>
+      ) : (
+        <TimeTariffEditor
+          title="Тарифы по времени"
+          slots={slots}
+          onChange={updateSlots}
+        />
+      )}
     </div>
   );
 }
@@ -233,7 +277,7 @@ function BathForm() {
     extra_guest_price: 500,
   });
   const [tariffGroups, setTariffGroups] = useState(() => cloneTariffGroups(DEFAULT_TARIFF_GROUPS));
-  const [costHoliday, setCostHoliday] = useState('');
+  const [datePrices, setDatePrices] = useState([]);
 
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [isSaving, setIsSaving] = useState(false);
@@ -257,6 +301,9 @@ function BathForm() {
     const group = (groups || []).find((g) => (g.days || []).includes(isoDay));
     if (!group) return 0;
     const slots = group.slots || [];
+    if (slots.length === 1 && slots[0].from === '00:00' && slots[0].to === '00:00') {
+      return Number(slots[0].price) || 0;
+    }
     const daytime = slots.find((s) => s.from === '08:00' && s.to === '17:00');
     if (daytime) return Number(daytime.price) || 0;
     const regular = slots.find((s) => s.from < s.to);
@@ -290,7 +337,13 @@ function BathForm() {
       extra_guest_price: bathFromApi.extra_guest_price ?? 500,
     });
     setTariffGroups(resolveInitialGroups(bathFromApi));
-    setCostHoliday(bathFromApi.cost_holiday != null ? String(bathFromApi.cost_holiday) : '');
+    setDatePrices(
+      (bathFromApi.time_tariffs?.date_prices || []).map((e) => ({
+        start: e.start || '',
+        end: e.end || '',
+        price: e.price != null ? String(e.price) : '',
+      }))
+    );
   }, [bathFromApi]);
 
   // Акции инициализируем только при открытии другой бани, не при каждом refetch
@@ -373,13 +426,23 @@ function BathForm() {
       toast.error('Заполните все интервалы тарифов и укажите цену больше 0');
       return;
     }
-    let holidayPrice = null;
-    if (costHoliday !== '' && costHoliday != null) {
-      holidayPrice = Number(costHoliday);
-      if (!Number.isFinite(holidayPrice) || holidayPrice <= 0) {
-        toast.error('Цена в праздничные дни должна быть больше 0 (или оставьте поле пустым)');
+    const normalizedDatePrices = [];
+    for (const entry of datePrices) {
+      if (!entry.start && !entry.end && !entry.price) continue;
+      if (!entry.start || !entry.end) {
+        toast.error('Укажите обе даты для каждого периода');
         return;
       }
+      if (entry.start > entry.end) {
+        toast.error('Дата начала периода не может быть позже даты окончания');
+        return;
+      }
+      const price = Number(entry.price);
+      if (!Number.isFinite(price) || price <= 0) {
+        toast.error('Цена в периоде должна быть больше 0');
+        return;
+      }
+      normalizedDatePrices.push({ start: entry.start, end: entry.end, price });
     }
     if (!formData.min_booking_hours || Number(formData.min_booking_hours) < 1) {
       toast.error('Минимальное количество часов должно быть не меньше 1');
@@ -389,7 +452,10 @@ function BathForm() {
     setIsSaving(true);
     setUploadProgress(0);
 
-    const tariffsPayload = { groups: normalizeGroupsForSave(tariffGroups) };
+    const tariffsPayload = {
+      groups: normalizeGroupsForSave(tariffGroups),
+      date_prices: normalizedDatePrices,
+    };
     
     try {
       let resultBathId = bathId;
@@ -407,7 +473,6 @@ function BathForm() {
           title: formData.title,
           cost_weekday: costWeekday,
           cost_weekend: costWeekend,
-          cost_holiday: holidayPrice,
           time_tariffs: tariffsPayload,
           min_booking_hours: Number(formData.min_booking_hours),
           description: formData.description || null,
@@ -424,7 +489,6 @@ function BathForm() {
           title: formData.title,
           cost_weekday: costWeekday,
           cost_weekend: costWeekend,
-          cost_holiday: holidayPrice,
           time_tariffs: tariffsPayload,
           min_booking_hours: Number(formData.min_booking_hours),
           description: formData.description || null,
@@ -677,21 +741,76 @@ function BathForm() {
               />
             ))}
 
-            <div className="border border-gray-200 rounded-xl p-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Цена в праздничные дни (₽/час)
-              </label>
-              <input
-                type="number"
-                min="1"
-                value={costHoliday}
-                onChange={(e) => setCostHoliday(e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500"
-                placeholder="Например: 5000 — применяется 1–8 янв, 23 фев, 8 мар, 1 и 9 мая, 12 июн, 4 ноя"
-              />
-              <p className="text-xs text-gray-500 mt-2">
-                Если поле пустое — в праздники действует обычный тариф по дню недели.
+            <div className="border border-gray-200 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-gray-800">Цены на отдельные периоды</h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDatePrices((prev) => [...prev, { start: '', end: '', price: '' }])
+                  }
+                  className="text-sm text-green-600 hover:text-green-700 font-medium"
+                >
+                  + период
+                </button>
+              </div>
+              <p className="text-xs text-gray-500">
+                Плоская цена ₽/час на весь период (включительно). Например: 25.12–10.01 по 4500 ₽.
+                В эти даты тарифы по дням недели не действуют.
               </p>
+              {datePrices.map((entry, index) => (
+                <div key={index} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                  <div>
+                    <label className="block text-xs text-gray-500 mb-1">С</label>
+                    <input
+                      type="date"
+                      value={entry.start}
+                      onChange={(e) =>
+                        setDatePrices((prev) =>
+                          prev.map((it, i) => (i === index ? { ...it, start: e.target.value } : it))
+                        )
+                      }
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-gray-500 mb-1">По</label>
+                    <input
+                      type="date"
+                      value={entry.end}
+                      onChange={(e) =>
+                        setDatePrices((prev) =>
+                          prev.map((it, i) => (i === index ? { ...it, end: e.target.value } : it))
+                        )
+                      }
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-gray-500 mb-1">₽/час</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={entry.price}
+                      onChange={(e) =>
+                        setDatePrices((prev) =>
+                          prev.map((it, i) => (i === index ? { ...it, price: e.target.value } : it))
+                        )
+                      }
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
+                    />
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setDatePrices((prev) => prev.filter((_, i) => i !== index))}
+                      className="w-full px-3 py-2 text-sm text-red-600 border border-red-200 rounded-lg hover:bg-red-50"
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
 
             <p className="text-xs text-gray-500">

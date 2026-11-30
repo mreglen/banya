@@ -6,7 +6,7 @@ import SeoHead from '../../../components/Seo/SeoHead';
 import { absoluteUrl, breadcrumbJsonLd, organizationId } from '../../../config/seo';
 import { METRIKA_GOALS } from '../../../utils/yandexMetrika';
 import { isVideoUrl } from '../../../utils/mediaHelpers';
-import { getBathTariffGroups, groupDaysLabel, priceRangeFromSlots } from '../../../utils/bathPricing';
+import { getBathTariffGroups, getDatePrices, groupDaysLabel, priceRangeFromSlots, formatDatePriceLabel } from '../../../utils/bathPricing';
 
 function BathMedia({ url, alt, className, controls = false, muted = false }) {
   if (isVideoUrl(url)) {
@@ -220,15 +220,17 @@ function BathsCard() {
                       </span>
                     </div>
                   ))}
-                  {Number(bath.cost_holiday) > 0 && (
-                    <div className="flex justify-between py-2 border-b border-gray-200">
-                      <span className="text-gray-600">Цена в праздники:</span>
+                  {getDatePrices(bath.time_tariffs).map((entry, idx) => (
+                    <div key={`dp-${idx}`} className="flex justify-between py-2 border-b border-gray-200">
+                      <span className="text-gray-600">
+                        Цена ({formatDatePriceLabel(entry)}):
+                      </span>
                       <span className="font-medium inline-flex items-baseline gap-1">
-                        <span>{bath.cost_holiday} </span>
+                        <span>{entry.price} </span>
                         <span>₽/час</span>
                       </span>
                     </div>
-                  )}
+                  ))}
                   <div className="flex justify-between py-2 border-b border-gray-200">
                     <span className="text-gray-600">Базовое кол-во гостей:</span>
                     <span className="font-medium">{bath.base_guests}</span>

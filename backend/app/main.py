@@ -233,14 +233,6 @@ with engine.begin() as connection:
     connection.execute(
         text(
             """
-            ALTER TABLE baths
-            ADD COLUMN IF NOT EXISTS cost_holiday INTEGER
-            """
-        )
-    )
-    connection.execute(
-        text(
-            """
             UPDATE reservations r
             SET hourly_rate = CASE
                 WHEN EXTRACT(DOW FROM r.start_datetime) IN (0, 5, 6) THEN b.cost_weekend

@@ -2,7 +2,7 @@ import { useGetBathsQuery, useGetOrganizationQuery } from '../../redux/slices/ap
 import CustomButton from '../../components/UI/CustomButton/CustomButton';
 import SeoHead from '../../components/Seo/SeoHead';
 import { PAGES, absoluteUrl, breadcrumbJsonLd } from '../../config/seo';
-import { getBathTariffGroups, groupDaysLabel, priceRangeFromSlots } from '../../utils/bathPricing';
+import { getBathTariffGroups, getDatePrices, groupDaysLabel, priceRangeFromSlots, formatDatePriceLabel } from '../../utils/bathPricing';
 import { METRIKA_GOALS } from '../../utils/yandexMetrika';
 import { resolveSitePhone } from '../../utils/sitePhone';
 
@@ -90,12 +90,12 @@ function Baths() {
                         ₽/час ({groupDaysLabel(group.days)})
                       </div>
                     ))}
-                    {Number(bath.cost_holiday) > 0 && (
-                      <div>
-                        <span className="font-medium text-gray-700">{bath.cost_holiday}</span>
-                        ₽/час (праздники)
+                    {getDatePrices(bath.time_tariffs).map((entry, idx) => (
+                      <div key={`dp-${idx}`}>
+                        <span className="font-medium text-gray-700">{entry.price}</span>
+                        ₽/час ({formatDatePriceLabel(entry)})
                       </div>
-                    )}
+                    ))}
                   </div>
                   <div className="text-sm text-gray-500 mb-4">
                     Доп. гость:{' '}
