@@ -31,12 +31,24 @@ export function formatSitePhone(phone) {
 export function resolveSitePhone(orgPhone) {
   const raw = (orgPhone || '').trim() || SEO.telephoneDisplay;
   const normalized = normalizeSitePhone(raw) || SEO.telephone;
-  const digits = normalized.replace('+', '');
   return {
     raw,
     display: formatSitePhone(raw),
     telHref: `tel:${normalized}`,
+  };
+}
+
+/**
+ * Mobile number for messengers (WhatsApp / MAX).
+ * @returns {{ display: string, telHref: string, whatsappHref: string, maxHref: string }}
+ */
+export function resolveMobilePhone() {
+  const normalized = normalizeSitePhone(SEO.mobilePhone) || SEO.mobilePhone;
+  const digits = normalized.replace('+', '');
+  return {
+    display: formatSitePhone(SEO.mobilePhoneDisplay || SEO.mobilePhone),
+    telHref: `tel:${normalized}`,
     whatsappHref: `https://wa.me/${digits}`,
-    maxHref: `https://max.ru`,
+    maxHref: SEO.maxLink || 'https://max.ru',
   };
 }
