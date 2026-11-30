@@ -1534,7 +1534,7 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
                     <div className="flex-1 min-w-0">
                       <div className="font-medium text-gray-800">{row.promo.name}</div>
                       {row.promo.description && (
-                        <div className="text-sm text-gray-600 mt-0.5">{row.promo.description}</div>
+                        <div className="text-sm text-gray-600 mt-0.5 whitespace-pre-line">{row.promo.description}</div>
                       )}
                       <div className="text-xs text-gray-500 mt-1">
                         {formatPromotionDiscount(row.promo) || null}

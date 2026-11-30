@@ -14,30 +14,26 @@ import { isVideoFile, isVideoUrl } from '../../../utils/mediaHelpers';
 import MediaLightbox from '../../../components/UI/MediaLightbox/MediaLightbox';
 import { toast } from 'react-hot-toast';
 import {
-  DEFAULT_TIME_TARIFFS,
-  buildTimeTariffsFromFlatCosts,
+  DEFAULT_TARIFF_GROUPS,
+  cloneTariffGroups,
+  getTariffGroups,
+  buildTariffGroupsFromFlatCosts,
+  groupDaysLabel,
+  priceRangeFromSlots,
+  WEEKDAY_SHORT,
 } from '../../../utils/bathPricing';
 
-const cloneTariffs = (tariffs) => ({
-  weekday: (tariffs?.weekday || []).map((slot) => ({ ...slot })),
-  weekend: (tariffs?.weekend || []).map((slot) => ({ ...slot })),
-});
+const ALL_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
 
-const resolveInitialTariffs = (bath) => {
-  if (bath?.time_tariffs?.weekday?.length || bath?.time_tariffs?.weekend?.length) {
-    return cloneTariffs(bath.time_tariffs);
+const resolveInitialGroups = (bath) => {
+  const groups = getTariffGroups(bath?.time_tariffs);
+  if (groups.length > 0) {
+    return cloneTariffGroups(groups);
   }
   if (bath?.cost_weekday || bath?.cost_weekend) {
-    return buildTimeTariffsFromFlatCosts(bath.cost_weekday || 2000, bath.cost_weekend || 2500);
+    return buildTariffGroupsFromFlatCosts(bath.cost_weekday || 2000, bath.cost_weekend || 2500);
   }
-  return cloneTariffs(DEFAULT_TIME_TARIFFS);
-};
-
-const daytimePrice = (slots) => {
-  const daytime = (slots || []).find((s) => s.from === '08:00' && s.to === '17:00');
-  if (daytime) return Number(daytime.price) || 0;
-  const regular = (slots || []).find((s) => s.from < s.to);
-  return regular ? Number(regular.price) || 0 : 0;
+  return cloneTariffGroups(DEFAULT_TARIFF_GROUPS);
 };
 
 function TimeTariffEditor({ title, slots, onChange }) {
@@ -119,6 +115,79 @@ function TimeTariffEditor({ title, slots, onChange }) {
   );
 }
 
+function TariffGroupEditor({ index, group, allGroups, onChange, onRemove }) {
+  const toggleDay = (day) => {
+    const days = group.days || [];
+    const nextDays = days.includes(day) ? days.filter((d) => d !== day) : [...days, day].sort((a, b) => a - b);
+    onChange({ ...group, days: nextDays });
+  };
+
+  const updateSlots = (slots) => {
+    onChange({ ...group, slots });
+  };
+
+  const daysLabel = groupDaysLabel(group.days);
+  const canRemove = allGroups.length > 1;
+
+  return (
+    <div className="border border-gray-200 rounded-xl p-4 space-y-3">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="text-sm font-semibold text-gray-800">
+            Группа {index + 1}{daysLabel ? ` — ${daysLabel}` : ''}
+          </span>
+          <div className="flex gap-1">
+            {ALL_WEEKDAYS.map((day) => {
+              const active = (group.days || []).includes(day);
+              const usedElsewhere = allGroups.some(
+                (g, gi) => gi !== index && (g.days || []).includes(day)
+              );
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => toggleDay(day)}
+                  title={usedElsewhere ? 'День уже в другой группе' : undefined}
+                  className={`px-2 py-1 text-xs rounded-lg border transition ${
+                    active
+                      ? 'bg-green-600 text-white border-green-600'
+                      : usedElsewhere
+                        ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+                        : 'bg-white text-gray-600 border-gray-300 hover:border-green-400'
+                  }`}
+                >
+                  {WEEKDAY_SHORT[day - 1]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          {group.slots?.length > 0 && (
+            <span className="text-xs text-gray-500">
+              {priceRangeFromSlots(group.slots)} ₽/час
+            </span>
+          )}
+          {canRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              className="text-sm text-red-600 hover:text-red-700 font-medium"
+            >
+              Удалить группу
+            </button>
+          )}
+        </div>
+      </div>
+      <TimeTariffEditor
+        title="Тарифы по времени"
+        slots={group.slots || []}
+        onChange={updateSlots}
+      />
+    </div>
+  );
+}
+
 const formatApiError = (detail, fallback = 'Ошибка при сохранении бани') => {
   if (!detail) return fallback;
   if (typeof detail === 'string') return detail;
@@ -163,7 +232,8 @@ function BathForm() {
     base_guests: 4,
     extra_guest_price: 500,
   });
-  const [timeTariffs, setTimeTariffs] = useState(() => cloneTariffs(DEFAULT_TIME_TARIFFS));
+  const [tariffGroups, setTariffGroups] = useState(() => cloneTariffGroups(DEFAULT_TARIFF_GROUPS));
+  const [costHoliday, setCostHoliday] = useState('');
 
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [isSaving, setIsSaving] = useState(false);
@@ -172,18 +242,26 @@ function BathForm() {
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const formHydratedForRef = useRef(null);
 
-  const normalizeTariffsForSave = (tariffs) => ({
-    weekday: (tariffs.weekday || []).map((slot) => ({
-      from: slot.from,
-      to: slot.to,
-      price: Number(slot.price),
-    })),
-    weekend: (tariffs.weekend || []).map((slot) => ({
-      from: slot.from,
-      to: slot.to,
-      price: Number(slot.price),
-    })),
-  });
+  const normalizeGroupsForSave = (groups) =>
+    (groups || []).map((group) => ({
+      days: [...new Set((group.days || []).map(Number))].sort((a, b) => a - b),
+      slots: (group.slots || []).map((slot) => ({
+        from: slot.from,
+        to: slot.to,
+        price: Number(slot.price),
+      })),
+    }));
+
+  // Дневная цена для «буднего» (пн) и «выходного» (сб) representative-дня
+  const daytimePriceForIsoDay = (groups, isoDay) => {
+    const group = (groups || []).find((g) => (g.days || []).includes(isoDay));
+    if (!group) return 0;
+    const slots = group.slots || [];
+    const daytime = slots.find((s) => s.from === '08:00' && s.to === '17:00');
+    if (daytime) return Number(daytime.price) || 0;
+    const regular = slots.find((s) => s.from < s.to);
+    return regular ? Number(regular.price) || 0 : 0;
+  };
 
   const lightboxItems = useMemo(() => {
     if (!bath?.photos?.length) return [];
@@ -211,7 +289,8 @@ function BathForm() {
       base_guests: bathFromApi.base_guests ?? 4,
       extra_guest_price: bathFromApi.extra_guest_price ?? 500,
     });
-    setTimeTariffs(resolveInitialTariffs(bathFromApi));
+    setTariffGroups(resolveInitialGroups(bathFromApi));
+    setCostHoliday(bathFromApi.cost_holiday != null ? String(bathFromApi.cost_holiday) : '');
   }, [bathFromApi]);
 
   // Акции инициализируем только при открытии другой бани, не при каждом refetch
@@ -248,22 +327,59 @@ function BathForm() {
       toast.error('Введите заголовок');
       return;
     }
-    const costWeekday = daytimePrice(timeTariffs.weekday);
-    const costWeekend = daytimePrice(timeTariffs.weekend);
+    if (!tariffGroups.length) {
+      toast.error('Добавьте хотя бы одну группу тарифов');
+      return;
+    }
+    const seenDays = new Set();
+    for (const group of tariffGroups) {
+      if (!group.days || group.days.length === 0) {
+        toast.error('В каждой группе тарифов выберите хотя бы один день недели');
+        return;
+      }
+      for (const day of group.days) {
+        if (seenDays.has(day)) {
+          toast.error('Каждый день недели может входить только в одну группу тарифов');
+          return;
+        }
+        seenDays.add(day);
+      }
+      if (!group.slots || group.slots.length === 0) {
+        toast.error('В каждой группе тарифов добавьте хотя бы один интервал');
+        return;
+      }
+    }
+    const uncovered = ALL_WEEKDAYS.filter((d) => !seenDays.has(d));
+    if (uncovered.length > 0) {
+      toast.error(`Не все дни недели покрыты тарифами: ${uncovered.map((d) => WEEKDAY_SHORT[d - 1]).join(', ')}`);
+      return;
+    }
+    const costWeekday = daytimePriceForIsoDay(tariffGroups, 1);
+    const costWeekend = daytimePriceForIsoDay(tariffGroups, 6);
     if (!costWeekday || costWeekday <= 0) {
-      toast.error('Укажите корректную дневную цену для будней');
+      toast.error('Укажите корректную дневную цену для группы с понедельником');
       return;
     }
     if (!costWeekend || costWeekend <= 0) {
-      toast.error('Укажите корректную дневную цену для выходных');
+      toast.error('Укажите корректную дневную цену для группы с субботой');
       return;
     }
-    const hasInvalidSlot = [...timeTariffs.weekday, ...timeTariffs.weekend].some(
-      (slot) => !slot.from || !slot.to || !slot.price || Number(slot.price) <= 0
+    const hasInvalidSlot = tariffGroups.some((group) =>
+      (group.slots || []).some(
+        (slot) => !slot.from || !slot.to || !slot.price || Number(slot.price) <= 0
+      )
     );
     if (hasInvalidSlot) {
       toast.error('Заполните все интервалы тарифов и укажите цену больше 0');
       return;
+    }
+    let holidayPrice = null;
+    if (costHoliday !== '' && costHoliday != null) {
+      holidayPrice = Number(costHoliday);
+      if (!Number.isFinite(holidayPrice) || holidayPrice <= 0) {
+        toast.error('Цена в праздничные дни должна быть больше 0 (или оставьте поле пустым)');
+        return;
+      }
     }
     if (!formData.min_booking_hours || Number(formData.min_booking_hours) < 1) {
       toast.error('Минимальное количество часов должно быть не меньше 1');
@@ -273,7 +389,7 @@ function BathForm() {
     setIsSaving(true);
     setUploadProgress(0);
 
-    const tariffsPayload = normalizeTariffsForSave(timeTariffs);
+    const tariffsPayload = { groups: normalizeGroupsForSave(tariffGroups) };
     
     try {
       let resultBathId = bathId;
@@ -291,6 +407,7 @@ function BathForm() {
           title: formData.title,
           cost_weekday: costWeekday,
           cost_weekend: costWeekend,
+          cost_holiday: holidayPrice,
           time_tariffs: tariffsPayload,
           min_booking_hours: Number(formData.min_booking_hours),
           description: formData.description || null,
@@ -307,6 +424,7 @@ function BathForm() {
           title: formData.title,
           cost_weekday: costWeekday,
           cost_weekend: costWeekend,
+          cost_holiday: holidayPrice,
           time_tariffs: tariffsPayload,
           min_booking_hours: Number(formData.min_booking_hours),
           description: formData.description || null,
@@ -523,19 +641,62 @@ function BathForm() {
           </div>
 
           <div className="space-y-4">
-            <TimeTariffEditor
-              title="Тарифы по времени — будни (пн–чт)"
-              slots={timeTariffs.weekday}
-              onChange={(weekday) => setTimeTariffs((prev) => ({ ...prev, weekday }))}
-            />
-            <TimeTariffEditor
-              title="Тарифы по времени — выходные (пт–вс)"
-              slots={timeTariffs.weekend}
-              onChange={(weekend) => setTimeTariffs((prev) => ({ ...prev, weekend }))}
-            />
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-gray-800">Тарифы по дням недели</h3>
+              <button
+                type="button"
+                onClick={() =>
+                  setTariffGroups((prev) => [
+                    ...prev,
+                    {
+                      days: [],
+                      slots: [
+                        { from: '08:00', to: '17:00', price: 0 },
+                        { from: '17:00', to: '08:00', price: 0 },
+                      ],
+                    },
+                  ])
+                }
+                className="text-sm text-green-600 hover:text-green-700 font-medium"
+              >
+                + группа дней
+              </button>
+            </div>
+            {tariffGroups.map((group, index) => (
+              <TariffGroupEditor
+                key={index}
+                index={index}
+                group={group}
+                allGroups={tariffGroups}
+                onChange={(next) =>
+                  setTariffGroups((prev) => prev.map((g, gi) => (gi === index ? next : g)))
+                }
+                onRemove={() =>
+                  setTariffGroups((prev) => prev.filter((_, gi) => gi !== index))
+                }
+              />
+            ))}
+
+            <div className="border border-gray-200 rounded-xl p-4">
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Цена в праздничные дни (₽/час)
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={costHoliday}
+                onChange={(e) => setCostHoliday(e.target.value)}
+                className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500"
+                placeholder="Например: 5000 — применяется 1–8 янв, 23 фев, 8 мар, 1 и 9 мая, 12 июн, 4 ноя"
+              />
+              <p className="text-xs text-gray-500 mt-2">
+                Если поле пустое — в праздники действует обычный тариф по дню недели.
+              </p>
+            </div>
+
             <p className="text-xs text-gray-500">
-              Дневные цены для карточек на сайте синхронизируются с интервалом 08:00–17:00.
-              Если тарифы не заданы, используются поля cost_weekday / cost_weekend как резерв.
+              Каждый день недели должен входить ровно в одну группу. Дневные цены для карточек
+              на сайте синхронизируются с интервалом 08:00–17:00 групп, содержащих пн и сб.
             </p>
           </div>
 

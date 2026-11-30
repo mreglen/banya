@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any, Optional, Tuple, List, Dict
 
+from app.holiday_utils import is_holiday
+
 SEGMENT_MINUTES = 30
 
 
@@ -35,20 +37,44 @@ def _time_in_interval(minutes: int, from_hm: str, to_hm: str) -> bool:
     return minutes >= from_m or minutes < to_m
 
 
-def _get_slots(bath, is_weekend_day: bool) -> List[Dict[str, Any]]:
+def _get_groups(tariffs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    groups = tariffs.get("groups")
+    if isinstance(groups, list):
+        return [g for g in groups if isinstance(g, dict)]
+    return []
+
+
+def _group_slots_for_iso_day(tariffs: Dict[str, Any], iso_day: int) -> Optional[List[Dict[str, Any]]]:
+    for group in _get_groups(tariffs):
+        days = group.get("days") or []
+        if iso_day in days:
+            slots = group.get("slots") or []
+            return slots if slots else None
+    return None
+
+
+def _get_slots(bath, dt: datetime) -> List[Dict[str, Any]]:
     tariffs = getattr(bath, "time_tariffs", None) or {}
     if isinstance(tariffs, dict):
-        key = "weekend" if is_weekend_day else "weekday"
+        # Сначала произвольные группы дней (iso weekday: 1=пн .. 7=вс)
+        group_slots = _group_slots_for_iso_day(tariffs, dt.isoweekday())
+        if group_slots:
+            return group_slots
+        # Legacy-формат weekday/weekend
+        key = "weekend" if is_weekend(dt) else "weekday"
         slots = tariffs.get(key) or []
         if slots:
             return slots
-    price = int(bath.cost_weekend if is_weekend_day else bath.cost_weekday)
+    price = int(bath.cost_weekend if is_weekend(dt) else bath.cost_weekday)
     return [{"from": "00:00", "to": "00:00", "price": price}]
 
 
 def _price_for_datetime(bath, dt: datetime) -> int:
+    holiday_price = getattr(bath, "cost_holiday", None)
+    if holiday_price and is_holiday(dt):
+        return int(holiday_price)
     is_wknd = is_weekend(dt)
-    slots = _get_slots(bath, is_wknd)
+    slots = _get_slots(bath, dt)
     if len(slots) == 1 and slots[0].get("from") == "00:00" and slots[0].get("to") == "00:00":
         return int(slots[0]["price"])
     minutes = dt.hour * 60 + dt.minute
@@ -123,6 +149,17 @@ def _validate_intervals_cover_day(slots: List[Dict[str, Any]], label: str) -> No
             )
 
 
+def _validate_group_days(days: Any, label: str, seen_days: set) -> None:
+    if not isinstance(days, list) or not days:
+        raise ValueError(f"{label}: укажите хотя бы один день недели")
+    for day in days:
+        if not isinstance(day, int) or not (1 <= day <= 7):
+            raise ValueError(f"{label}: день недели должен быть числом от 1 (пн) до 7 (вс)")
+        if day in seen_days:
+            raise ValueError(f"{label}: день {day} уже занят другой группой тарифов")
+        seen_days.add(day)
+
+
 def validate_time_tariffs(time_tariffs: Optional[dict]) -> None:
     if not time_tariffs:
         return
@@ -135,6 +172,22 @@ def validate_time_tariffs(time_tariffs: Optional[dict]) -> None:
         if not isinstance(slots, list):
             raise ValueError(f"time_tariffs.{key} должен быть массивом")
         _validate_intervals_cover_day(slots, "Будни" if key == "weekday" else "Выходные")
+
+    groups = time_tariffs.get("groups")
+    if groups is None:
+        return
+    if not isinstance(groups, list):
+        raise ValueError("time_tariffs.groups должен быть массивом")
+    seen_days: set = set()
+    for idx, group in enumerate(groups):
+        if not isinstance(group, dict):
+            raise ValueError(f"Группа тарифов #{idx + 1} должна быть объектом")
+        label = f"Группа #{idx + 1}"
+        _validate_group_days(group.get("days"), label, seen_days)
+        slots = group.get("slots")
+        if not isinstance(slots, list):
+            raise ValueError(f"{label}: slots должен быть массивом")
+        _validate_intervals_cover_day(slots, label)
 
 
 def daytime_price_from_slots(slots: List[Dict[str, Any]]) -> Optional[int]:
@@ -154,8 +207,17 @@ def sync_flat_costs_from_tariffs(
 ) -> Tuple[int, int]:
     if not time_tariffs or not isinstance(time_tariffs, dict):
         return cost_weekday, cost_weekend
-    wd = daytime_price_from_slots(time_tariffs.get("weekday") or []) or cost_weekday
-    we = daytime_price_from_slots(time_tariffs.get("weekend") or []) or cost_weekend
+    tariffs = time_tariffs
+    groups = _get_groups(tariffs)
+    if groups:
+        # Representative days: пн (1) для будничной цены, сб (6) для выходной
+        wd_slots = _group_slots_for_iso_day(tariffs, 1) or []
+        we_slots = _group_slots_for_iso_day(tariffs, 6) or []
+        wd = daytime_price_from_slots(wd_slots) or cost_weekday
+        we = daytime_price_from_slots(we_slots) or cost_weekend
+        return wd, we
+    wd = daytime_price_from_slots(tariffs.get("weekday") or []) or cost_weekday
+    we = daytime_price_from_slots(tariffs.get("weekend") or []) or cost_weekend
     return wd, we
 
 

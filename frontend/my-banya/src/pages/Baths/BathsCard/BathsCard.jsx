@@ -6,7 +6,7 @@ import SeoHead from '../../../components/Seo/SeoHead';
 import { absoluteUrl, breadcrumbJsonLd, organizationId } from '../../../config/seo';
 import { METRIKA_GOALS } from '../../../utils/yandexMetrika';
 import { isVideoUrl } from '../../../utils/mediaHelpers';
-import { getPriceRangeLabel, hasTimeTariffs } from '../../../utils/bathPricing';
+import { getBathTariffGroups, groupDaysLabel, priceRangeFromSlots } from '../../../utils/bathPricing';
 
 function BathMedia({ url, alt, className, controls = false, muted = false }) {
   if (isVideoUrl(url)) {
@@ -203,34 +203,32 @@ function BathsCard() {
 
           <div className="lg:col-span-3 bg-gray-50 p-8 rounded-2xl shadow-md">
             <div className="space-y-6">
-              <p className="text-gray-700 leading-relaxed text-lg font-extralight">
+              <p className="text-gray-700 leading-relaxed text-lg font-extralight whitespace-pre-line">
                 {bath.description}
               </p>
 
               <div className="pt-4">
                 <div className="space-y-3 text-gray-700">
-                  <div className="flex justify-between py-2 border-b border-gray-200">
-                    <span className="text-gray-600">Цена с пн-чт:</span>
-                    <span className="font-medium inline-flex items-baseline gap-1">
-                      <span>
-                        {hasTimeTariffs(bath)
-                          ? `${getPriceRangeLabel(bath, 'weekday')} `
-                          : bath.cost_weekday}
+                  {getBathTariffGroups(bath).map((group, idx) => (
+                    <div key={idx} className="flex justify-between py-2 border-b border-gray-200">
+                      <span className="text-gray-600">
+                        Цена ({groupDaysLabel(group.days)}):
                       </span>
-                      <span>₽/час</span>
-                    </span>
-                  </div>
-                  <div className="flex justify-between py-2 border-b border-gray-200">
-                    <span className="text-gray-600">Цена с пт-вс:</span>
-                    <span className="font-medium inline-flex items-baseline gap-1">
-                      <span>
-                        {hasTimeTariffs(bath)
-                          ? `${getPriceRangeLabel(bath, 'weekend')} `
-                          : bath.cost_weekend}
+                      <span className="font-medium inline-flex items-baseline gap-1">
+                        <span>{priceRangeFromSlots(group.slots)} </span>
+                        <span>₽/час</span>
                       </span>
-                      <span>₽/час</span>
-                    </span>
-                  </div>
+                    </div>
+                  ))}
+                  {Number(bath.cost_holiday) > 0 && (
+                    <div className="flex justify-between py-2 border-b border-gray-200">
+                      <span className="text-gray-600">Цена в праздники:</span>
+                      <span className="font-medium inline-flex items-baseline gap-1">
+                        <span>{bath.cost_holiday} </span>
+                        <span>₽/час</span>
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between py-2 border-b border-gray-200">
                     <span className="text-gray-600">Базовое кол-во гостей:</span>
                     <span className="font-medium">{bath.base_guests}</span>
@@ -278,7 +276,7 @@ function BathsCard() {
                   <h3 className="text-xl font-light text-gray-800 mb-3">{promo.name}</h3>
                   
                   {promo.description && (
-                    <p className="text-gray-600 mb-4 text-sm leading-relaxed font-extralight">{promo.description}</p>
+                    <p className="text-gray-600 mb-4 text-sm leading-relaxed font-extralight whitespace-pre-line">{promo.description}</p>
                   )}
                   
                   <div className="space-y-2 text-sm">

@@ -2,7 +2,7 @@ import { useGetBathsQuery, useGetOrganizationQuery } from '../../redux/slices/ap
 import CustomButton from '../../components/UI/CustomButton/CustomButton';
 import SeoHead from '../../components/Seo/SeoHead';
 import { PAGES, absoluteUrl, breadcrumbJsonLd } from '../../config/seo';
-import { getPriceRangeLabel, hasTimeTariffs } from '../../utils/bathPricing';
+import { getBathTariffGroups, groupDaysLabel, priceRangeFromSlots } from '../../utils/bathPricing';
 import { METRIKA_GOALS } from '../../utils/yandexMetrika';
 import { resolveSitePhone } from '../../utils/sitePhone';
 
@@ -81,29 +81,21 @@ function Baths() {
                 <div>
                   <h2 className="text-2xl font-light text-gray-800 mb-1">{bath.name}</h2>
                   <p className="text-green-600 text-sm font-medium mb-3">{bath.title}</p>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="text-sm text-gray-500">
-                      {hasTimeTariffs(bath) ? (
-                        <>
-                          <span className="font-medium text-gray-700">{getPriceRangeLabel(bath, 'weekday')}₽</span>/час (пн-чт)
-                        </>
-                      ) : (
-                        <>
-                          <span className="font-medium text-gray-700">{bath.cost_weekday}₽</span>/час (пн-чт)
-                        </>
-                      )}
-                    </div>
-                    <div className="text-sm text-gray-500">
-                      {hasTimeTariffs(bath) ? (
-                        <>
-                          <span className="font-medium text-gray-700">{getPriceRangeLabel(bath, 'weekend')}₽</span>/час (пт-вс)
-                        </>
-                      ) : (
-                        <>
-                          <span className="font-medium text-gray-700">{bath.cost_weekend}₽</span>/час (пт-вс)
-                        </>
-                      )}
-                    </div>
+                  <div className="text-sm text-gray-500 mb-2 space-y-0.5">
+                    {getBathTariffGroups(bath).map((group, idx) => (
+                      <div key={idx}>
+                        <span className="font-medium text-gray-700">
+                          {priceRangeFromSlots(group.slots)}
+                        </span>
+                        ₽/час ({groupDaysLabel(group.days)})
+                      </div>
+                    ))}
+                    {Number(bath.cost_holiday) > 0 && (
+                      <div>
+                        <span className="font-medium text-gray-700">{bath.cost_holiday}</span>
+                        ₽/час (праздники)
+                      </div>
+                    )}
                   </div>
                   <div className="text-sm text-gray-500 mb-4">
                     Доп. гость:{' '}

@@ -10,6 +10,28 @@ export function isWeekendDate(date) {
   return wd >= 4;
 }
 
+// ISO день недели: 1 = пн ... 7 = вс
+export function isoWeekday(date) {
+  return ((date.getDay() + 6) % 7) + 1;
+}
+
+// Праздничные дни РФ (нерабочие праздники): 1–8 янв, 23 фев, 8 мар, 1 и 9 мая, 12 июн, 4 ноя
+const RU_HOLIDAYS = [
+  ...Array.from({ length: 8 }, (_, i) => `01-${String(i + 1).padStart(2, '0')}`),
+  '02-23',
+  '03-08',
+  '05-01',
+  '05-09',
+  '06-12',
+  '11-04',
+];
+
+export function isHolidayDate(date) {
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return RU_HOLIDAYS.includes(`${mm}-${dd}`);
+}
+
 export function timeInInterval(minutes, fromHm, toHm) {
   const fromM = parseHm(fromHm);
   const toM = parseHm(toHm);
@@ -19,26 +41,69 @@ export function timeInInterval(minutes, fromHm, toHm) {
   return minutes >= fromM || minutes < toM;
 }
 
+export function getTariffGroups(tariffs) {
+  if (!tariffs || typeof tariffs !== 'object') return [];
+  if (Array.isArray(tariffs.groups) && tariffs.groups.length > 0) {
+    return tariffs.groups.filter(
+      (g) =>
+        g &&
+        Array.isArray(g.days) &&
+        g.days.length > 0 &&
+        Array.isArray(g.slots) &&
+        g.slots.length > 0
+    );
+  }
+  const out = [];
+  if (Array.isArray(tariffs.weekday) && tariffs.weekday.length > 0) {
+    out.push({ days: [1, 2, 3, 4], slots: tariffs.weekday });
+  }
+  if (Array.isArray(tariffs.weekend) && tariffs.weekend.length > 0) {
+    out.push({ days: [5, 6, 7], slots: tariffs.weekend });
+  }
+  return out;
+}
+
+export function getBathTariffGroups(bath) {
+  const groups = getTariffGroups(bath?.time_tariffs);
+  if (groups.length > 0) return groups;
+  const flat = (price) => [{ from: '00:00', to: '00:00', price: Number(price) || 0 }];
+  const out = [];
+  if (Number(bath?.cost_weekday) > 0) out.push({ days: [1, 2, 3, 4], slots: flat(bath.cost_weekday) });
+  if (Number(bath?.cost_weekend) > 0) out.push({ days: [5, 6, 7], slots: flat(bath.cost_weekend) });
+  return out;
+}
+
 export function hasTimeTariffs(bath) {
+  return getTariffGroups(bath?.time_tariffs).length > 0;
+}
+
+function slotsForDateTime(bath, dt) {
   const tariffs = bath?.time_tariffs;
-  if (!tariffs || typeof tariffs !== 'object') return false;
-  const weekday = Array.isArray(tariffs.weekday) && tariffs.weekday.length > 0;
-  const weekend = Array.isArray(tariffs.weekend) && tariffs.weekend.length > 0;
-  return weekday || weekend;
+  if (!tariffs || typeof tariffs !== 'object') return null;
+  const iso = isoWeekday(dt);
+  for (const group of getTariffGroups(tariffs)) {
+    if (group.days.includes(iso)) {
+      return group.slots;
+    }
+  }
+  const key = isWeekendDate(dt) ? 'weekend' : 'weekday';
+  const legacy = tariffs[key];
+  if (Array.isArray(legacy) && legacy.length > 0) return legacy;
+  return null;
 }
 
 export function priceForDateTime(bath, dt) {
+  const holidayPrice = Number(bath?.cost_holiday);
+  if (holidayPrice > 0 && isHolidayDate(dt)) {
+    return holidayPrice;
+  }
   const isWknd = isWeekendDate(dt);
-  const tariffs = bath?.time_tariffs;
-  if (tariffs && typeof tariffs === 'object') {
-    const key = isWknd ? 'weekend' : 'weekday';
-    const slots = tariffs[key] || [];
-    if (slots.length > 0) {
-      const minutes = dt.getHours() * 60 + dt.getMinutes();
-      for (const slot of slots) {
-        if (timeInInterval(minutes, slot.from, slot.to)) {
-          return Number(slot.price);
-        }
+  const slots = slotsForDateTime(bath, dt);
+  if (slots && slots.length > 0) {
+    const minutes = dt.getHours() * 60 + dt.getMinutes();
+    for (const slot of slots) {
+      if (timeInInterval(minutes, slot.from, slot.to)) {
+        return Number(slot.price);
       }
     }
   }
@@ -105,19 +170,52 @@ export function getEffectiveHourlyRate(bath, dateYmd, startTime, durationHours) 
   return Number.isFinite(effectiveHourlyRate) ? effectiveHourlyRate : '';
 }
 
+export function priceRangeFromSlots(slots) {
+  const prices = (slots || []).map((s) => Number(s.price)).filter((p) => p > 0);
+  if (!prices.length) return '';
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  return min === max ? String(min) : `${min}–${max}`;
+}
+
+export const WEEKDAY_SHORT = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+
+// Сжимает список ISO-дней в подпись вида «пн–чт» или «пн, ср, пт»
+export function groupDaysLabel(days) {
+  const sorted = [...new Set((days || []).map(Number))]
+    .filter((d) => d >= 1 && d <= 7)
+    .sort((a, b) => a - b);
+  if (!sorted.length) return '';
+  const parts = [];
+  let start = sorted[0];
+  let prev = sorted[0];
+  for (let i = 1; i <= sorted.length; i++) {
+    const cur = sorted[i];
+    if (cur === prev + 1) {
+      prev = cur;
+      continue;
+    }
+    parts.push(start === prev ? WEEKDAY_SHORT[start - 1] : `${WEEKDAY_SHORT[start - 1]}–${WEEKDAY_SHORT[prev - 1]}`);
+    start = cur;
+    prev = cur;
+  }
+  return parts.join(', ');
+}
+
 export function getPriceRangeLabel(bath, dayType = 'weekday') {
   const tariffs = bath?.time_tariffs;
+  const isoDay = dayType === 'weekend' ? 6 : 1;
+  const groups = getTariffGroups(tariffs);
+  if (groups.length > 0) {
+    const group = groups.find((g) => g.days.includes(isoDay)) || groups[0];
+    const label = priceRangeFromSlots(group.slots);
+    if (label) return label;
+  }
   if (tariffs && typeof tariffs === 'object') {
-    const slots = tariffs[dayType] || [];
-    if (slots.length > 0) {
-      const prices = slots.map((s) => Number(s.price)).filter((p) => p > 0);
-      if (prices.length > 0) {
-        const min = Math.min(...prices);
-        const max = Math.max(...prices);
-        if (min === max) return String(min);
-        return `${min}–${max}`;
-      }
-    }
+    const key = dayType === 'weekend' ? 'weekend' : 'weekday';
+    const slots = tariffs[key] || [];
+    const label = priceRangeFromSlots(slots);
+    if (label) return label;
   }
   return dayType === 'weekend' ? String(bath.cost_weekend) : String(bath.cost_weekday);
 }
@@ -133,6 +231,30 @@ export const DEFAULT_TIME_TARIFFS = {
   ],
 };
 
+export const DEFAULT_TARIFF_GROUPS = [
+  {
+    days: [1, 2, 3, 4],
+    slots: [
+      { from: '08:00', to: '17:00', price: 2000 },
+      { from: '17:00', to: '08:00', price: 2500 },
+    ],
+  },
+  {
+    days: [5, 6, 7],
+    slots: [
+      { from: '08:00', to: '17:00', price: 2200 },
+      { from: '17:00', to: '08:00', price: 2800 },
+    ],
+  },
+];
+
+export function cloneTariffGroups(groups) {
+  return (groups || []).map((g) => ({
+    days: [...(g.days || [])],
+    slots: (g.slots || []).map((slot) => ({ ...slot })),
+  }));
+}
+
 export function buildTimeTariffsFromFlatCosts(costWeekday, costWeekend) {
   return {
     weekday: [
@@ -144,6 +266,17 @@ export function buildTimeTariffsFromFlatCosts(costWeekday, costWeekend) {
       { from: '17:00', to: '08:00', price: Number(costWeekend) || 0 },
     ],
   };
+}
+
+export function buildTariffGroupsFromFlatCosts(costWeekday, costWeekend) {
+  const flat = (price) => [
+    { from: '08:00', to: '17:00', price: Number(price) || 0 },
+    { from: '17:00', to: '08:00', price: Number(price) || 0 },
+  ];
+  return [
+    { days: [1, 2, 3, 4], slots: flat(costWeekday) },
+    { days: [5, 6, 7], slots: flat(costWeekend) },
+  ];
 }
 
 export function calculateExtraGuestCost(bath, guests, paidHours) {

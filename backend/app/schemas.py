@@ -38,6 +38,7 @@ class BathBase(BaseModel):
     title: str
     cost_weekday: int
     cost_weekend: int
+    cost_holiday: Optional[int] = None
     time_tariffs: Optional[Dict[str, Any]] = None
     min_booking_hours: int = 1
     description: Optional[str] = None
@@ -49,6 +50,7 @@ class BathCreate(BaseModel):
     title: str
     cost_weekday: int
     cost_weekend: int
+    cost_holiday: Optional[int] = None
     time_tariffs: Optional[Dict[str, Any]] = None
     min_booking_hours: int = 1
     description: Optional[str] = None
@@ -63,6 +65,7 @@ class BathUpdate(BaseModel):
     title: Optional[str] = None
     cost_weekday: Optional[int] = None
     cost_weekend: Optional[int] = None
+    cost_holiday: Optional[int] = None
     time_tariffs: Optional[Dict[str, Any]] = None
     min_booking_hours: Optional[int] = None
     description: Optional[str] = None
