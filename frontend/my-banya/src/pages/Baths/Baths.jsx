@@ -66,58 +66,66 @@ function Baths() {
           baths.map((bath) => (
             <article
               key={bath.bath_id}
-              className="bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-2xl transition-shadow duration-300 flex flex-col"
+              className="bg-white rounded-3xl shadow-lg overflow-hidden hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 flex flex-col border border-gray-100"
             >
-              <div className="h-56 md:h-64 w-full relative">
+              <div className="h-72 md:h-80 w-full relative group">
                 <img
                   src={bath.image}
                   alt={bath.name}
-                  className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
-                <div className="absolute inset-0 bg-black bg-opacity-10"></div>
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+                <div className="absolute bottom-0 left-0 right-0 p-5">
+                  <div className="inline-block bg-green-600 text-white text-xs font-medium px-3 py-1 rounded-full mb-2">
+                    Русская баня на дровах
+                  </div>
+                  <h2 className="text-2xl font-semibold text-white mb-1">{bath.name}</h2>
+                  <p className="text-green-200 text-sm font-medium">{bath.title}</p>
+                </div>
               </div>
 
-              <div className="p-6 flex-1 flex flex-col">
-                <div>
-                  <h2 className="text-2xl font-light text-gray-800 mb-1">{bath.name}</h2>
-                  <p className="text-green-600 text-sm font-medium mb-3">{bath.title}</p>
-                  <div className="text-sm text-gray-500 mb-2 space-y-0.5">
+              <div className="p-6 flex-1 flex flex-col space-y-4">
+                <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
+                  <p className="text-xs text-gray-500 uppercase tracking-wide mb-3 font-medium">Цены</p>
+                  <div className="space-y-2">
                     {getBathTariffGroups(bath).map((group, idx) => (
-                      <div key={idx}>
-                        <span className="font-medium text-gray-700">
-                          {priceRangeFromSlots(group.slots)}
+                      <div key={idx} className="flex justify-between items-center">
+                        <span className="text-sm text-gray-600">{groupDaysLabel(group.days)}</span>
+                        <span className="text-sm font-semibold text-gray-800">
+                          {priceRangeFromSlots(group.slots)} ₽/час
                         </span>
-                        ₽/час ({groupDaysLabel(group.days)})
                       </div>
                     ))}
                     {getDatePrices(bath.time_tariffs).map((entry, idx) => (
-                      <div key={`dp-${idx}`}>
-                        <span className="font-medium text-gray-700">{entry.price}</span>
-                        ₽/час ({formatDatePriceLabel(entry)})
+                      <div key={`dp-${idx}`} className="flex justify-between items-center">
+                        <span className="text-sm text-gray-600">{formatDatePriceLabel(entry)}</span>
+                        <span className="text-sm font-semibold text-green-600">
+                          {entry.price} ₽/час
+                        </span>
                       </div>
                     ))}
                   </div>
-                  <div className="text-sm text-gray-500 mb-4">
-                    Доп. гость:{' '}
-                    <span className="font-medium text-gray-700">{bath.extra_guest_price}₽</span>/час
-                  </div>
-                  <p className="text-gray-600 text-sm leading-relaxed mb-6">
-                    {bath.description && bath.description.length > 150
-                      ? `${bath.description.slice(0, 150)}...`
-                      : bath.description || 'Русская баня на дровах'}
-                  </p>
                 </div>
 
-                <div className="mt-auto">
-                  <CustomButton
-                    to={`/baths/${bath.slug}`}
-                    text="Подробнее"
-                    variant="green"
-                    metrikaGoal={METRIKA_GOALS.CLICK_BATH_DETAIL}
-                    metrikaParams={{ bath_slug: bath.slug, bath_name: bath.name, source: 'baths_list' }}
-                    className="w-full py-3 text-sm hover:shadow-md transition"
-                  />
+                <div className="flex justify-between items-center text-sm text-gray-600 px-1">
+                  <span>Доп. гость</span>
+                  <span className="font-medium text-gray-800">{bath.extra_guest_price}₽/час</span>
                 </div>
+
+                <p className="text-gray-600 text-sm leading-relaxed line-clamp-3">
+                  {bath.description || 'Русская баня на дровах'}
+                </p>
+              </div>
+
+              <div className="p-6 pt-0">
+                <CustomButton
+                  to={`/baths/${bath.slug}`}
+                  text="Подробнее"
+                  variant="green"
+                  metrikaGoal={METRIKA_GOALS.CLICK_BATH_DETAIL}
+                  metrikaParams={{ bath_slug: bath.slug, bath_name: bath.name, source: 'baths_list' }}
+                  className="w-full py-3 text-sm hover:shadow-md transition"
+                />
               </div>
             </article>
           ))
