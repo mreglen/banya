@@ -23,6 +23,24 @@ function Footer() {
           >
             {phone.display}
           </a>
+          <div className="flex gap-4 mt-2 text-sm">
+            <a
+              href={phone.whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-green-400 hover:text-green-300 transition-colors"
+            >
+              WhatsApp
+            </a>
+            <a
+              href={phone.maxHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-green-400 hover:text-green-300 transition-colors"
+            >
+              MAX
+            </a>
+          </div>
         </div>
         <nav aria-label="Быстрые ссылки">
           <ul className="flex flex-wrap gap-x-6 gap-y-2">

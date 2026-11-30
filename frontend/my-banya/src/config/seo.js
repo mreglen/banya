@@ -10,8 +10,8 @@ export const SEO = {
     'бани екб, бани Екатеринбург, русская баня Екатеринбург, баня на дровах, сауна Екатеринбург, Николаевские бани, парение, баня ВИЗ, Кизеловская 18, забронировать баню',
   defaultOgImage: `${SITE_URL}/img/Logo.png`,
   locale: 'ru_RU',
-  telephone: '+73433448755',
-  telephoneDisplay: '+7 (343) 344-87-55',
+  telephone: '+79676391755',
+  telephoneDisplay: '+7 (967) 639-17-55',
   email: 'nikolaevskiebani@yandex.ru',
   address: {
     streetAddress: 'ул. Кизеловская, 18',

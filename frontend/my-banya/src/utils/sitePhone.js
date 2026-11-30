@@ -31,9 +31,12 @@ export function formatSitePhone(phone) {
 export function resolveSitePhone(orgPhone) {
   const raw = (orgPhone || '').trim() || SEO.telephoneDisplay;
   const normalized = normalizeSitePhone(raw) || SEO.telephone;
+  const digits = normalized.replace('+', '');
   return {
     raw,
     display: formatSitePhone(raw),
     telHref: `tel:${normalized}`,
+    whatsappHref: `https://wa.me/${digits}`,
+    maxHref: `https://max.ru`,
   };
 }
