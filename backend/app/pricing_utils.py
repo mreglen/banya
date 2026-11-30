@@ -230,6 +230,9 @@ def validate_time_tariffs(time_tariffs: Optional[dict]) -> None:
             raise ValueError(f"{label}: дата начала не может быть позже даты окончания")
         if int(entry.get("price") or 0) <= 0:
             raise ValueError(f"{label}: цена должна быть больше 0")
+        # Имя периода обязательно
+        if not entry.get("name") or not str(entry["name"]).strip():
+            raise ValueError(f"{label}: укажите название периода")
 
 
 def daytime_price_from_slots(slots: List[Dict[str, Any]]) -> Optional[int]:

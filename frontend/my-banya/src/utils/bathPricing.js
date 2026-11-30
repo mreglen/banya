@@ -111,9 +111,11 @@ export function formatDatePriceLabel(entry) {
     const [y, m, d] = ymd.split('-');
     return `${d}.${m}.${y}`;
   };
-  return entry.start === entry.end
+  const dateLabel = entry.start === entry.end
     ? fmt(entry.start)
     : `${fmt(entry.start)} — ${fmt(entry.end)}`;
+  const name = entry.name?.trim();
+  return name ? `${name} (${dateLabel})` : dateLabel;
 }
 
 export function priceForDateTime(bath, dt) {

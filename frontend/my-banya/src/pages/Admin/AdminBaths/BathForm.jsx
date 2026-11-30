@@ -339,6 +339,7 @@ function BathForm() {
     setTariffGroups(resolveInitialGroups(bathFromApi));
     setDatePrices(
       (bathFromApi.time_tariffs?.date_prices || []).map((e) => ({
+        name: e.name || '',
         start: e.start || '',
         end: e.end || '',
         price: e.price != null ? String(e.price) : '',
@@ -428,9 +429,13 @@ function BathForm() {
     }
     const normalizedDatePrices = [];
     for (const entry of datePrices) {
-      if (!entry.start && !entry.end && !entry.price) continue;
+      if (!entry.start && !entry.end && !entry.price && !entry.name) continue;
       if (!entry.start || !entry.end) {
         toast.error('Укажите обе даты для каждого периода');
+        return;
+      }
+      if (!entry.name || !entry.name.trim()) {
+        toast.error('Укажите название для каждого периода');
         return;
       }
       if (entry.start > entry.end) {
@@ -442,7 +447,7 @@ function BathForm() {
         toast.error('Цена в периоде должна быть больше 0');
         return;
       }
-      normalizedDatePrices.push({ start: entry.start, end: entry.end, price });
+      normalizedDatePrices.push({ name: entry.name.trim(), start: entry.start, end: entry.end, price });
     }
     if (!formData.min_booking_hours || Number(formData.min_booking_hours) < 1) {
       toast.error('Минимальное количество часов должно быть не меньше 1');
@@ -759,7 +764,21 @@ function BathForm() {
                 В эти даты тарифы по дням недели не действуют.
               </p>
               {datePrices.map((entry, index) => (
-                <div key={index} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <div key={index} className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs text-gray-500 mb-1">Название периода</label>
+                    <input
+                      type="text"
+                      value={entry.name}
+                      onChange={(e) =>
+                        setDatePrices((prev) =>
+                          prev.map((it, i) => (i === index ? { ...it, name: e.target.value } : it))
+                        )
+                      }
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
+                      placeholder="Например: Новогодняя"
+                    />
+                  </div>
                   <div>
                     <label className="block text-xs text-gray-500 mb-1">С</label>
                     <input
@@ -800,11 +819,11 @@ function BathForm() {
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-5 flex justify-end">
                     <button
                       type="button"
                       onClick={() => setDatePrices((prev) => prev.filter((_, i) => i !== index))}
-                      className="w-full px-3 py-2 text-sm text-red-600 border border-red-200 rounded-lg hover:bg-red-50"
+                      className="px-3 py-2 text-sm text-red-600 border border-red-200 rounded-lg hover:bg-red-50"
                     >
                       Удалить
                     </button>
