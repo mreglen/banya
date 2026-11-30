@@ -14,7 +14,7 @@ export const SEO = {
   telephoneDisplay: '+7 (343) 344-87-55',
   mobilePhone: '+79676391755',
   mobilePhoneDisplay: '+7 (967) 639-17-55',
-  maxLink: 'https://max.ru',
+  maxLink: 'https://max.ru/u/f9LHodD0cOIm4-xvtERMJ1XiXEqzImmlXq0cUpQBba2hOBOSYSmnnn6M0zI',
   email: 'nikolaevskiebani@yandex.ru',
   address: {
     streetAddress: 'ул. Кизеловская, 18',
