@@ -131,46 +131,27 @@ function Contacts() {
         </div>
 
 
-        <div className="rounded-3xl overflow-hidden shadow-xl border border-gray-200 flex">
-          <div style={{ position: 'relative', overflow: 'hidden' }}>
-            <a
-              href="https://yandex.ru/maps/54/yekaterinburg/?utm_medium=mapframe&utm_source=maps"
-              style={{
-                color: '#eee',
-                fontSize: '12px',
-                position: 'absolute',
-                top: '0px',
-                left: 0,
-                zIndex: 2,
-              }}
-            >
-              Екатеринбург
-            </a>
-            <a
-              href="https://yandex.ru/maps/54/yekaterinburg/house/kizelovskaya_ulitsa_18/YkkYcwRpSEYPQFtsfXRzcnVqZQ==/?ll=60.539138%2C56.823991&utm_medium=mapframe&utm_source=maps&z=16"
-              style={{
-                color: '#eee',
-                fontSize: '12px',
-                position: 'absolute',
-                top: '14px',
-                left: 0,
-                zIndex: 2,
-              }}
-              onClick={() => reachMetrikaGoal(METRIKA_GOALS.CLICK_MAPS, { source: 'contacts_page' })}
-            >
-              Кизеловская улица, 18 — Яндекс Карты
-            </a>
-            <iframe
-              src="https://yandex.ru/map-widget/v1/?ll=60.539138%2C56.823991&mode=search&ol=geo&ouri=ymapsbm1%3A%2F%2Fgeo%3Fdata%3DCgg1NjA3OTYyMjY0NBJ20KDQvtGB0YHQuNGPLCDQodCy0LXRgNC00LvQvtCy0YHQutCw0Y8g0L7QsdC70LDRgdGC0YwsINCV0LrQsNGC0LXRgNC40L3QsdGD0YDQsywg0JrQuNC30LXQu9C-0LLRgdC60LDRjyDRg9C70LjRhtCwLCAxOCIKDRQockIVxEtjQg%2C%2C&z=16"
-              width="560"
-              height="400"
-              frameBorder="1"
-              allowFullScreen={true}
-              style={{ position: 'relative', width: '100%', height: '400px', border: 0, zIndex: 1 }}
-              title="Местоположение по адресу: Кизеловская улица, 18 (Екатеринбург)"
-              loading="lazy"
-            />
-          </div>
+        <div className="rounded-3xl overflow-hidden shadow-xl border border-gray-200 h-full min-h-[420px] relative bg-gray-100">
+          <a
+            href="https://yandex.ru/maps/54/yekaterinburg/?utm_medium=mapframe&utm_source=maps"
+            className="sr-only"
+          >
+            Екатеринбург
+          </a>
+          <a
+            href="https://yandex.ru/maps/54/yekaterinburg/house/kizelovskaya_ulitsa_18/YkkYcwRpSEYPQFtsfXRzcnVqZQ==/?ll=60.539138%2C56.823991&utm_medium=mapframe&utm_source=maps&z=16"
+            className="sr-only"
+            onClick={() => reachMetrikaGoal(METRIKA_GOALS.CLICK_MAPS, { source: 'contacts_page' })}
+          >
+            Кизеловская улица, 18 — Яндекс Карты
+          </a>
+          <iframe
+            src="https://yandex.ru/map-widget/v1/?ll=60.539138%2C56.823991&mode=search&ol=geo&ouri=ymapsbm1%3A%2F%2Fgeo%3Fdata%3DCgg1NjA3OTYyMjY0NBJ20KDQvtGB0YHQuNGPLCDQodCy0LXRgNC00LvQvtCy0YHQutCw0Y8g0L7QsdC70LDRgdGC0YwsINCV0LrQsNGC0LXRgNC40L3QsdGD0YDQsywg0JrQuNC30LXQu9C-0LLRgdC60LDRjyDRg9C70LjRhtCwLCAxOCIKDRQockIVxEtjQg%2C%2C&z=16"
+            className="absolute inset-0 w-full h-full border-0"
+            allowFullScreen={true}
+            title="Местоположение по адресу: Кизеловская улица, 18 (Екатеринбург)"
+            loading="lazy"
+          />
         </div>
       </div>
     </main>
