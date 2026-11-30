@@ -181,6 +181,7 @@ function UserForm() {
           email: email.trim() || null,
           phone: normalizedPhone,
           role_id: form.role_id ? Number(form.role_id) : null,
+          birth_date: birth_date || null,
         };
         console.log('📤 Creating user payload:', payload);
         await createUser(payload).unwrap();
