@@ -107,15 +107,15 @@ export function datePriceForDateTime(bath, dt) {
 }
 
 export function formatDatePriceLabel(entry) {
+  const name = entry.name?.trim();
+  if (name) return name;
   const fmt = (ymd) => {
     const [y, m, d] = ymd.split('-');
     return `${d}.${m}.${y}`;
   };
-  const dateLabel = entry.start === entry.end
+  return entry.start === entry.end
     ? fmt(entry.start)
     : `${fmt(entry.start)} — ${fmt(entry.end)}`;
-  const name = entry.name?.trim();
-  return name ? `${name} (${dateLabel})` : dateLabel;
 }
 
 export function priceForDateTime(bath, dt) {
