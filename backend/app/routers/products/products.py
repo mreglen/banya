@@ -6,8 +6,20 @@ from pathlib import Path
 import hashlib
 from app.database import get_db
 from app.database import SessionLocal
-from app.models import Product as ProductModel, Category, Photo, UnitOfMeasurement, User
-from app.schemas import Product, ProductCreate, ProductWriteOff, UnitOfMeasurementResponse, StockProduct, UnitOfMeasurementBase
+from app.models import (
+    Product as ProductModel,
+    Category,
+    Photo,
+    UnitOfMeasurement,
+    User,
+    EntranceDocument,
+    EntranceDocumentItem,
+    RealizationDocument,
+    RealizationDocumentItem,
+    WriteOffDocument,
+    WriteOffDocumentItem,
+)
+from app.schemas import Product, ProductCreate, UnitOfMeasurementResponse, StockProduct, UnitOfMeasurementBase, ProductMovementRead
 from app.auth import get_current_user
 from app.audit_logger import log_detailed_action, get_client_ip
 from app.image_utils import process_image_to_webp
@@ -68,12 +80,94 @@ def create_product_with_photos(db: Session, product_data: ProductCreate, photo_u
 
 # --- ЭНДПОИНТЫ ---
 
+@router.get("/{product_id}/movements", response_model=list[ProductMovementRead])
+def get_product_movements(product_id: int, db: Session = Depends(get_db)):
+    """Лента движений товара: поступления, списания, реализации."""
+    product = db.query(ProductModel).filter(ProductModel.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    movements = []
+
+    entrance_rows = (
+        db.query(EntranceDocumentItem, EntranceDocument)
+        .join(EntranceDocument, EntranceDocumentItem.document_id == EntranceDocument.id)
+        .filter(EntranceDocumentItem.product_id == product_id)
+        .all()
+    )
+    for item, doc in entrance_rows:
+        user = item.created_by or doc.created_by
+        movements.append(ProductMovementRead(
+            type="entrance",
+            document_id=doc.id,
+            item_id=item.id,
+            date=doc.date,
+            created_at=item.created_at or doc.created_at,
+            quantity=float(item.quantity or 0) * (-1 if doc.reverses_id else 1),
+            price=float(item.purchase_price or 0),
+            user_name=(user.full_name if user else doc.responsible_name),
+            comment=doc.comment,
+        ))
+
+    writeoff_rows = (
+        db.query(WriteOffDocumentItem, WriteOffDocument)
+        .join(WriteOffDocument, WriteOffDocumentItem.document_id == WriteOffDocument.id)
+        .filter(WriteOffDocumentItem.product_id == product_id)
+        .all()
+    )
+    for item, doc in writeoff_rows:
+        user = item.created_by or doc.created_by
+        # сторно списания возвращает товар на склад
+        sign = 1 if doc.reverses_id else -1
+        movements.append(ProductMovementRead(
+            type="writeoff",
+            document_id=doc.id,
+            item_id=item.id,
+            date=doc.date,
+            created_at=item.created_at or doc.created_at,
+            quantity=float(item.quantity or 0) * sign,
+            price=None,
+            user_name=(user.full_name if user else None),
+            comment=doc.comment,
+        ))
+
+    realization_rows = (
+        db.query(RealizationDocumentItem, RealizationDocument)
+        .join(RealizationDocument, RealizationDocumentItem.document_id == RealizationDocument.id)
+        .filter(RealizationDocumentItem.product_id == product_id)
+        .all()
+    )
+    for item, doc in realization_rows:
+        # отрицательная реализация (возврат/сторно) возвращает товар на склад
+        sign = -1 if float(doc.total_amount or 0) >= 0 else 1
+        movements.append(ProductMovementRead(
+            type="realization",
+            document_id=doc.id,
+            item_id=item.id,
+            date=doc.date,
+            created_at=None,
+            quantity=float(item.quantity or 0) * sign,
+            price=float(item.price or 0),
+            user_name=(doc.created_by.full_name if doc.created_by else None),
+            comment=doc.client_name,
+        ))
+
+    movements.sort(key=lambda m: (m.date, m.item_id), reverse=True)
+    return movements[:100]
+
+
+
 @router.post("/", response_model=Product)
 def create_product(
     product: ProductCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    return create_product_with_photos(db, product)
+    db_product = create_product_with_photos(db, product)
+    db_product.created_by_user_id = current_user.user_id
+    db.commit()
+    db.refresh(db_product)
+    return db_product
 
 
 @router.get("/", response_model=list[Product])
@@ -115,12 +209,10 @@ def update_product(
     old_price = float(db_product.price or 0)
 
     update_data = product.model_dump()
-    total_quantity = update_data.pop("total_quantity", None)
+    # Остаток меняется только документами — ручную правку игнорируем
+    update_data.pop("total_quantity", None)
     for key, value in update_data.items():
         setattr(db_product, key, value)
-
-    if total_quantity is not None:
-        db_product.total_quantity = max(0, int(total_quantity))
 
     if not db_product.is_countable:
         db_product.min_stock = 0.0
@@ -147,55 +239,6 @@ def update_product(
 
     db.commit()
     db.refresh(db_product)
-    return db_product
-
-
-@router.post("/{product_id}/write-off", response_model=Product)
-def write_off_product(
-    product_id: int,
-    payload: ProductWriteOff,
-    background_tasks: BackgroundTasks,
-    request: Request,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    db_product = db.query(ProductModel).filter(ProductModel.id == product_id).first()
-    if not db_product:
-        raise HTTPException(status_code=404, detail="Product not found")
-
-    quantity = float(payload.quantity or 0)
-    if quantity <= 0:
-        raise HTTPException(status_code=400, detail="Количество должно быть больше 0")
-
-    current_qty = float(db_product.total_quantity or 0)
-    if quantity > current_qty:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Нельзя списать больше остатка ({current_qty})",
-        )
-
-    db_product.total_quantity = current_qty - quantity
-    db.commit()
-    db.refresh(db_product)
-
-    background_tasks.add_task(
-        log_detailed_action,
-        db=SessionLocal(),
-        user_id=current_user.user_id,
-        action="UPDATE",
-        entity_type="product",
-        entity_id=product_id,
-        details={
-            "name": db_product.name,
-            "write_off_quantity": quantity,
-            "old_quantity": current_qty,
-            "new_quantity": db_product.total_quantity,
-        },
-        summary=f"Списал {quantity} ед. товара '{db_product.name}' (было {current_qty})",
-        ip_address=get_client_ip(request),
-        user_agent=request.headers.get("user-agent"),
-    )
-
     return db_product
 
 

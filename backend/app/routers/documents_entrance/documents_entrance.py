@@ -14,7 +14,7 @@ from app.models import (
     OrganizationAccount,
     User,
 )
-from app.schemas import EntranceDocumentCreate, EntranceDocumentRead, EntranceReceiveCreate
+from app.schemas import EntranceDocumentRead, EntranceReceiveCreate
 from app.pricing import get_markup_percent, price_from_purchase
 
 router = APIRouter(prefix="/admin/documents/entrance", tags=["Documents - Entrance"])
@@ -25,7 +25,9 @@ def _load_document(db: Session, doc_id: int) -> EntranceDocument:
         db.query(EntranceDocument)
         .options(
             joinedload(EntranceDocument.supplier),
+            joinedload(EntranceDocument.created_by),
             joinedload(EntranceDocument.items).joinedload(EntranceDocumentItem.product),
+            joinedload(EntranceDocument.items).joinedload(EntranceDocumentItem.created_by),
         )
         .filter(EntranceDocument.id == doc_id)
         .first()
@@ -67,7 +69,7 @@ def _apply_stock_from_items(db: Session, items, *, update_sale_prices: bool = Tr
         product = db.query(Product).filter(Product.id == item.product_id).first()
         if not product or not product.is_countable:
             continue
-        qty = int(item.quantity)
+        qty = float(item.quantity or 0)
         if reverse:
             product.total_quantity = (product.total_quantity or 0) - qty
             continue
@@ -107,18 +109,19 @@ def _create_posted_document(
     reverses_id: Optional[int] = None,
     apply_stock: bool = True,
     reverse_stock: bool = False,
+    created_by_user_id: Optional[int] = None,
 ) -> EntranceDocument:
     product_ids = [item.product_id for item in items]
     _load_countable_products(db, product_ids)
     _validate_account(db, account_id)
 
     for item in items:
-        if int(item.quantity) == 0:
+        if float(item.quantity) == 0:
             raise HTTPException(status_code=400, detail="Количество не может быть 0")
         if float(item.purchase_price or 0) < 0:
             raise HTTPException(status_code=400, detail="Цена закупки не может быть отрицательной")
 
-    total_amount = sum(int(item.quantity) * float(item.purchase_price or 0) for item in items)
+    total_amount = sum(float(item.quantity) * float(item.purchase_price or 0) for item in items)
 
     db_doc = EntranceDocument(
         date=date_value,
@@ -131,6 +134,7 @@ def _create_posted_document(
         status="posted",
         created_from_request_id=created_from_request_id,
         reverses_id=reverses_id,
+        created_by_user_id=created_by_user_id,
     )
     db.add(db_doc)
     db.flush()
@@ -140,8 +144,9 @@ def _create_posted_document(
             EntranceDocumentItem(
                 document_id=db_doc.id,
                 product_id=item.product_id,
-                quantity=int(item.quantity),
+                quantity=float(item.quantity),
                 purchase_price=float(item.purchase_price or 0),
+                created_by_user_id=created_by_user_id,
             )
         )
 
@@ -168,7 +173,9 @@ def get_documents(
     """Журнал: по умолчанию все не-draft (posted + reversed)."""
     query = db.query(EntranceDocument).options(
         joinedload(EntranceDocument.supplier),
+        joinedload(EntranceDocument.created_by),
         joinedload(EntranceDocument.items).joinedload(EntranceDocumentItem.product),
+        joinedload(EntranceDocument.items).joinedload(EntranceDocumentItem.created_by),
     )
     if status_filter:
         query = query.filter(EntranceDocument.status == status_filter)
@@ -186,12 +193,10 @@ def receive_stock(
     if not payload.items:
         raise HTTPException(status_code=400, detail="Добавьте хотя бы один товар")
     for item in payload.items:
-        if int(item.quantity) <= 0:
+        if float(item.quantity) <= 0:
             raise HTTPException(status_code=400, detail="Количество должно быть больше 0")
 
-    responsible = (payload.responsible_name or "").strip() or (
-        current_user.full_name or "Пользователь"
-    )
+    responsible = current_user.full_name or (payload.responsible_name or "").strip() or "Пользователь"
     return _create_posted_document(
         db,
         date_value=payload.date or dt_date.today(),
@@ -201,6 +206,7 @@ def receive_stock(
         items=payload.items,
         update_sale_prices=payload.update_sale_prices,
         created_from_request_id=payload.created_from_request_id,
+        created_by_user_id=current_user.user_id,
     )
 
 
@@ -233,7 +239,7 @@ def storno_document(
 
     # Положительные qty в сторно-доке; склад откатываем через reverse=True
     mirror_items = [
-        _Item(rp.product_id, abs(int(rp.quantity)), float(rp.purchase_price or 0))
+        _Item(rp.product_id, abs(float(rp.quantity)), float(rp.purchase_price or 0))
         for rp in original.items
     ]
     responsible = current_user.full_name or "Пользователь"
@@ -249,6 +255,7 @@ def storno_document(
         reverses_id=original.id,
         apply_stock=True,
         reverse_stock=True,
+        created_by_user_id=current_user.user_id,
     )
 
     # total_amount для финансов — отрицательный; оригинал остаётся posted (чтобы +/− дали 0)
@@ -258,121 +265,3 @@ def storno_document(
     original_reloaded.reversed_by_id = storno_doc.id
     db.commit()
     return _load_document(db, storno_doc.id)
-
-
-@router.post("/", response_model=EntranceDocumentRead, status_code=status.HTTP_201_CREATED)
-def create_document(
-    doc: EntranceDocumentCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Legacy: draft или posted. Новый UI использует /receive."""
-    product_ids = [item.product_id for item in doc.items]
-    _load_countable_products(db, product_ids)
-    _validate_account(db, doc.account_id)
-
-    doc_status = doc.status or "posted"
-    if doc_status not in ("draft", "posted"):
-        raise HTTPException(status_code=400, detail="status должен быть draft или posted")
-
-    if doc_status == "posted":
-        return _create_posted_document(
-            db,
-            date_value=doc.date,
-            responsible_name=doc.responsible_name,
-            comment=doc.comment,
-            account_id=doc.account_id,
-            items=doc.items,
-            update_sale_prices=True,
-            created_from_request_id=doc.created_from_request_id,
-        )
-
-    db_doc = EntranceDocument(
-        date=doc.date,
-        supplier_id=doc.supplier_id,
-        responsible_name=doc.responsible_name,
-        supplier_number=doc.supplier_number,
-        comment=doc.comment,
-        account_id=doc.account_id,
-        total_amount=doc.total_amount,
-        status="draft",
-        created_from_request_id=doc.created_from_request_id,
-    )
-    db.add(db_doc)
-    db.flush()
-    for item in doc.items:
-        db.add(
-            EntranceDocumentItem(
-                document_id=db_doc.id,
-                product_id=item.product_id,
-                quantity=item.quantity,
-                purchase_price=item.purchase_price,
-            )
-        )
-    db.commit()
-    return _load_document(db, db_doc.id)
-
-
-@router.put("/{doc_id}", response_model=EntranceDocumentRead)
-def update_document(doc_id: int, doc: EntranceDocumentCreate, db: Session = Depends(get_db)):
-    db_doc = db.query(EntranceDocument).filter(EntranceDocument.id == doc_id).first()
-    if not db_doc:
-        raise HTTPException(status_code=404, detail="Document not found")
-
-    is_draft = (db_doc.status or "posted") == "draft"
-    if not is_draft:
-        raise HTTPException(status_code=400, detail="Проведённый документ нельзя редактировать")
-
-    _validate_account(db, doc.account_id)
-    product_ids = [item.product_id for item in doc.items]
-    _load_countable_products(db, product_ids)
-
-    db_doc.date = doc.date
-    db_doc.supplier_id = doc.supplier_id
-    db_doc.responsible_name = doc.responsible_name
-    db_doc.supplier_number = doc.supplier_number
-    db_doc.comment = doc.comment
-    db_doc.account_id = doc.account_id
-    db_doc.total_amount = doc.total_amount
-    db_doc.status = "draft"
-
-    db.query(EntranceDocumentItem).filter(EntranceDocumentItem.document_id == doc_id).delete()
-    for item in doc.items:
-        db.add(
-            EntranceDocumentItem(
-                document_id=doc_id,
-                product_id=item.product_id,
-                quantity=item.quantity,
-                purchase_price=item.purchase_price,
-            )
-        )
-    db.commit()
-    return _load_document(db, doc_id)
-
-
-@router.post("/{doc_id}/post", response_model=EntranceDocumentRead)
-def post_document(doc_id: int, db: Session = Depends(get_db)):
-    db_doc = _load_document(db, doc_id)
-    if (db_doc.status or "posted") != "draft":
-        raise HTTPException(status_code=400, detail="Провести можно только черновик")
-    if not db_doc.items:
-        raise HTTPException(status_code=400, detail="В документе нет позиций")
-
-    _apply_stock_from_items(db, db_doc.items, update_sale_prices=True)
-    db_doc.status = "posted"
-    if db_doc.created_from_request_id:
-        _link_request_items(db, db_doc.created_from_request_id, db_doc.id)
-    db.commit()
-    return _load_document(db, doc_id)
-
-
-@router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_document(doc_id: int, db: Session = Depends(get_db)):
-    db_doc = db.query(EntranceDocument).filter(EntranceDocument.id == doc_id).first()
-    if not db_doc:
-        raise HTTPException(status_code=404, detail="Document not found")
-    if (db_doc.status or "posted") != "draft":
-        raise HTTPException(status_code=400, detail="Удалить можно только черновик. Для проведённых — сторно.")
-    db.delete(db_doc)
-    db.commit()
-    return

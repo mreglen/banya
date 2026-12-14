@@ -5,6 +5,7 @@ import {
   useStornoEntranceDocumentMutation,
 } from '../../../../redux/slices/productsApiSlice';
 import ActionDropdown from '../../../../components/UI/ActionDropdown/ActionDropdown';
+import DocumentItemModal from '../DocumentItemModal';
 import DocumentsEntranceSkeleton from './DocumentsEntranceSkeleton';
 import { useHasAccess } from '../../../../hooks/useHasAccess';
 import { toast } from 'react-hot-toast';
@@ -24,6 +25,7 @@ function DocumentEntrance() {
 
   const [stornoDocument, { isLoading: isStorno }] = useStornoEntranceDocumentMutation();
   const [expandedId, setExpandedId] = useState(null);
+  const [selectedItem, setSelectedItem] = useState(null);
 
   const handleStorno = async (id) => {
     if (!window.confirm('Удалить поступление? Остатки будут уменьшены.')) return;
@@ -140,7 +142,7 @@ function DocumentEntrance() {
                           <td className={`px-4 py-3 text-sm text-right font-medium ${Number(doc.total_amount) < 0 ? 'text-red-700' : 'text-gray-900'}`}>
                             {typeof doc.total_amount === 'number' ? doc.total_amount.toFixed(2) : '—'} ₽
                           </td>
-                          <td className="px-4 py-3 text-sm text-gray-900">{doc.responsible_name || '—'}</td>
+                          <td className="px-4 py-3 text-sm text-gray-900">{doc.created_by?.full_name || doc.responsible_name || '—'}</td>
                           <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                             {canManage && !doc.reversed_by_id && !doc.reverses_id && (
                               <ActionDropdown
@@ -162,12 +164,17 @@ function DocumentEntrance() {
                             <td colSpan={7} className="px-4 py-3">
                               <div className="text-sm space-y-1">
                                 {(doc.items || []).map((item) => (
-                                  <div key={item.id} className="flex justify-between gap-4 text-gray-700">
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => setSelectedItem({ item, doc })}
+                                    className="w-full flex justify-between gap-4 text-gray-700 hover:text-green-800 hover:bg-green-50 rounded px-2 py-1 -mx-2 text-left transition-colors"
+                                  >
                                     <span>{item.product?.name || `Товар #${item.product_id}`}</span>
                                     <span className="shrink-0">
                                       {item.quantity} × {Number(item.purchase_price || 0).toFixed(2)} ₽
                                     </span>
-                                  </div>
+                                  </button>
                                 ))}
                                 {doc.comment && (
                                   <div className="text-gray-500 pt-1">Комментарий: {doc.comment}</div>
@@ -205,17 +212,22 @@ function DocumentEntrance() {
                           {typeof doc.total_amount === 'number' ? doc.total_amount.toFixed(2) : '—'} ₽
                         </div>
                       </div>
-                      <div className="mt-2 text-sm text-gray-600">{doc.responsible_name || '—'}</div>
+                      <div className="mt-2 text-sm text-gray-600">{doc.created_by?.full_name || doc.responsible_name || '—'}</div>
                     </button>
                     {open && (
                       <div className="mt-3 pt-3 border-t border-gray-100 text-sm space-y-1">
                         {(doc.items || []).map((item) => (
-                          <div key={item.id} className="flex justify-between gap-2 text-gray-700">
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setSelectedItem({ item, doc })}
+                            className="w-full flex justify-between gap-2 text-gray-700 hover:text-green-800 text-left py-1"
+                          >
                             <span>{item.product?.name || `Товар #${item.product_id}`}</span>
                             <span className="shrink-0">
                               {item.quantity} × {Number(item.purchase_price || 0).toFixed(2)} ₽
                             </span>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     )}
@@ -236,6 +248,14 @@ function DocumentEntrance() {
           </>
         )}
       </div>
+
+      <DocumentItemModal
+        isOpen={Boolean(selectedItem)}
+        onClose={() => setSelectedItem(null)}
+        item={selectedItem?.item}
+        document={selectedItem?.doc}
+        type="entrance"
+      />
     </div>
   );
 }

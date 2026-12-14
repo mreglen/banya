@@ -8,6 +8,7 @@ import {
   useUploadProductPhotosMutation,
   useDeleteProductPhotoMutation,
   useGetUnitsOfMeasurementQuery,
+  useGetProductMovementsQuery,
 } from '../../../redux/slices/productsApiSlice';
 import CategorySelectModal from './CategorySelectModal';
 import { prepareImageForUpload } from '../../../utils/imageProcessing';
@@ -48,6 +49,7 @@ function Product() {
   const { data: product, isLoading: isLoadingProduct, isError: isErrorProduct } = useGetProductByIdQuery(productId, { skip: !isEditing });
   const { data: categories = [], isLoading: isLoadingCategories } = useGetCategoriesQuery();
   const { data: units = [], isLoading: isLoadingUnits, refetch: refetchUnits } = useGetUnitsOfMeasurementQuery();
+  const { data: movements = [] } = useGetProductMovementsQuery(productId, { skip: !isEditing });
   const [updateProduct, { isLoading: isUpdating }] = useUpdateProductMutation();
   const [uploadPhotos, { isLoading: isUploadingPhotos }] = useUploadProductPhotosMutation();
   const [deleteProductPhoto] = useDeleteProductPhotoMutation();
@@ -225,7 +227,7 @@ function Product() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const { name, description, category_id, is_countable, min_stock, unit_id, price, is_visible_on_website, total_quantity } = form;
+    const { name, description, category_id, is_countable, min_stock, unit_id, price, is_visible_on_website } = form;
 
     try {
       const selectedCat = findCategoryById(categories, category_id);
@@ -240,7 +242,6 @@ function Product() {
         min_stock: is_countable ? (min_stock === '' ? 0 : Number(min_stock)) : 0,
         unit_id: unit_id,
         price: price === '' ? 0 : Number(price),
-        ...(is_countable ? { total_quantity: total_quantity === '' ? 0 : (parseInt(total_quantity, 10) || 0) } : {}),
       };
 
       await updateProduct(productData).unwrap();
@@ -494,16 +495,28 @@ function Product() {
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Остаток ({selectedUnit?.name || 'шт.'})
                 </label>
-                <input
-                  type="text"
-                  name="total_quantity"
-                  value={form.total_quantity}
-                  onChange={handleChange}
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  placeholder="0"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+                <div className="w-full px-4 py-3 bg-gray-100 border border-gray-300 rounded-xl text-gray-700 flex items-center justify-between gap-3">
+                  <span className="font-medium">{Number(product?.total_quantity) || 0}</span>
+                  <span className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/admin/documents/entrance/receive?productId=${productId}`)}
+                      className="px-3 py-1.5 bg-green-600 text-white text-xs font-medium rounded-lg hover:bg-green-700"
+                    >
+                      Принять
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/admin/documents/writeoff/new?productId=${productId}`)}
+                      className="px-3 py-1.5 bg-orange-600 text-white text-xs font-medium rounded-lg hover:bg-orange-700"
+                    >
+                      Списать
+                    </button>
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Остаток меняется только документами: поступлением или списанием.
+                </p>
               </div>
             )}
 
@@ -560,6 +573,44 @@ function Product() {
           </form>
         </div>
       </div>
+      {isEditing && (
+        <div className="max-w-2xl mx-auto mt-6">
+          <div className="bg-white rounded-2xl shadow-lg p-6">
+            <h2 className="text-lg font-semibold text-gray-800 mb-4">Движения товара</h2>
+            {movements.length === 0 ? (
+              <p className="text-sm text-gray-500">Движений пока не было</p>
+            ) : (
+              <div className="space-y-1">
+                {movements.map((m) => {
+                  const typeMeta = {
+                    entrance: { label: 'Поступление', color: 'text-green-700 bg-green-50' },
+                    writeoff: { label: 'Списание', color: 'text-orange-700 bg-orange-50' },
+                    realization: { label: 'Продажа', color: 'text-blue-700 bg-blue-50' },
+                  }[m.type] || { label: m.type, color: 'text-gray-700 bg-gray-50' };
+                  const qty = Number(m.quantity) || 0;
+                  return (
+                    <div key={`${m.type}-${m.item_id}`} className="flex items-center gap-3 py-2 border-b border-gray-50 last:border-0 text-sm">
+                      <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${typeMeta.color}`}>
+                        {typeMeta.label} #{m.document_id}
+                      </span>
+                      <span className={`shrink-0 font-semibold w-16 text-right ${qty >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                        {qty >= 0 ? '+' : ''}{qty}
+                      </span>
+                      <span className="text-gray-500 text-xs shrink-0">
+                        {m.date ? new Date(m.date).toLocaleDateString('ru-RU') : ''}
+                      </span>
+                      <span className="text-gray-600 text-xs truncate ml-auto">
+                        {m.user_name || '—'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       <CategorySelectModal
         isOpen={isCategoryModalOpen}
         onClose={() => setIsCategoryModalOpen(false)}

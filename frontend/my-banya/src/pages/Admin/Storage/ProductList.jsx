@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import {
     useGetUnitsOfMeasurementQuery,
-    useWriteOffProductMutation,
+    useCreateWriteOffDocumentMutation,
 } from '../../../redux/slices/productsApiSlice';
 import { markForDeletion, unmarkForDeletion } from '../../../redux/slices/deletionRequestsSlice';
 import ActionDropdown from '../../../components/UI/ActionDropdown/ActionDropdown';
@@ -76,10 +76,11 @@ const ProductList = ({
     const canManageStorage = hasAccess('storage:manage');
     const deletionArray = useSelector(state => state.deletionRequests);
     const { data: units = [] } = useGetUnitsOfMeasurementQuery();
-    const [writeOffProduct, { isLoading: isWritingOff }] = useWriteOffProductMutation();
+    const [createWriteOff, { isLoading: isWritingOff }] = useCreateWriteOffDocumentMutation();
 
     const [writeOffProductItem, setWriteOffProductItem] = useState(null);
     const [writeOffQty, setWriteOffQty] = useState('');
+    const [writeOffReason, setWriteOffReason] = useState('');
 
     const findUnitName = (unitId) => {
         if (!unitId) return 'шт.';
@@ -114,17 +115,19 @@ const ProductList = ({
     const openWriteOff = (product) => {
         setWriteOffProductItem(product);
         setWriteOffQty('');
+        setWriteOffReason('');
     };
 
     const closeWriteOff = () => {
         setWriteOffProductItem(null);
         setWriteOffQty('');
+        setWriteOffReason('');
     };
 
     const handleWriteOffSubmit = async (e) => {
         e.preventDefault();
         if (!writeOffProductItem) return;
-        const qty = Number(writeOffQty);
+        const qty = parseFloat(writeOffQty);
         const stock = Number(writeOffProductItem.total_quantity) || 0;
         if (!qty || qty <= 0) {
             toast.error('Укажите количество');
@@ -135,8 +138,12 @@ const ProductList = ({
             return;
         }
         try {
-            await writeOffProduct({ id: writeOffProductItem.id, quantity: qty }).unwrap();
-            toast.success('Списано');
+            await createWriteOff({
+                date: new Date().toISOString().slice(0, 10),
+                comment: writeOffReason || null,
+                items: [{ product_id: writeOffProductItem.id, quantity: qty }],
+            }).unwrap();
+            toast.success('Списание проведено');
             closeWriteOff();
         } catch (err) {
             toast.error(err?.data?.detail || 'Не удалось списать');
@@ -155,6 +162,15 @@ const ProductList = ({
         },
         ...(canManageStorage && product.is_countable
             ? [
+                {
+                    label: 'Принять',
+                    icon: '',
+                    color: 'green',
+                    onClick: (e) => {
+                        e?.stopPropagation?.();
+                        navigate(`/admin/documents/entrance/receive?productId=${product.id}`);
+                    },
+                },
                 {
                     label: 'Списать',
                     icon: '',
@@ -348,12 +364,27 @@ const ProductList = ({
                             <label className="block text-sm text-gray-700 mb-1">Списать</label>
                             <input
                                 type="text"
-                                inputMode="numeric"
+                                inputMode="decimal"
                                 value={writeOffQty}
-                                onChange={(e) => setWriteOffQty(e.target.value.replace(/\D/g, ''))}
+                                onChange={(e) => setWriteOffQty(
+                                    e.target.value
+                                        .replace(',', '.')
+                                        .replace(/[^\d.]/g, '')
+                                        .replace(/(\..*)\./g, '$1')
+                                )}
                                 className="w-full px-3 py-2 border border-gray-300 rounded-lg"
                                 placeholder="0"
                                 autoFocus
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm text-gray-700 mb-1">Причина</label>
+                            <input
+                                type="text"
+                                value={writeOffReason}
+                                onChange={(e) => setWriteOffReason(e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                placeholder="Порча, расход, ..."
                             />
                         </div>
                         <div className="flex gap-2 justify-end">

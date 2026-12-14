@@ -5,7 +5,7 @@ import baseQuery from '../../utils/baseQuery';
 export const productsApiSlice = createApi({
     reducerPath: 'productsApi',
     baseQuery,
-    tagTypes: ['Category', 'Product', 'RealizationDocument', 'EntranceDocument', 'ProductRequest'],
+    tagTypes: ['Category', 'Product', 'RealizationDocument', 'EntranceDocument', 'WriteOffDocument', 'ProductRequest'],
     endpoints: (builder) => ({
         // --- КАТЕГОРИИ ---
         getCategories: builder.query({
@@ -131,17 +131,9 @@ export const productsApiSlice = createApi({
                 { type: 'Product', id: arg.id }
             ],
         }),
-        writeOffProduct: builder.mutation({
-            query: ({ id, quantity }) => ({
-                url: `/admin/products/${id}/write-off`,
-                method: 'POST',
-                body: { quantity },
-            }),
-            invalidatesTags: (result, error, arg) => [
-                { type: 'Product', id: 'LIST' },
-                { type: 'Product', id: 'STOCK_LIST' },
-                { type: 'Product', id: arg.id },
-            ],
+        getProductMovements: builder.query({
+            query: (productId) => `/admin/products/${productId}/movements`,
+            providesTags: (result, error, id) => [{ type: 'Product', id: `MOVEMENTS-${id}` }],
         }),
         uploadProductPhotos: builder.mutation({
             query: ({ productId, formData }) => ({
@@ -207,58 +199,9 @@ export const productsApiSlice = createApi({
             ],
         }),
 
-        createEntranceDocument: builder.mutation({
-            query: (body) => ({
-                url: '/admin/documents/entrance/',
-                method: 'POST',
-                body,
-            }),
-            invalidatesTags: [
-                { type: 'Product', id: 'LIST' },
-                { type: 'EntranceDocument', id: 'LIST' },
-                { type: 'EntranceDocument', id: 'LIST-posted' },
-                { type: 'EntranceDocument', id: 'LIST-draft' },
-            ],
-        }),
 
-        updateEntranceDocument: builder.mutation({
-            query: ({ id, ...body }) => ({
-                url: `/admin/documents/entrance/${id}/`,
-                method: 'PUT',
-                body,
-            }),
-            invalidatesTags: [
-                { type: 'Product', id: 'LIST' },
-                { type: 'EntranceDocument', id: 'LIST' },
-                { type: 'EntranceDocument', id: 'LIST-posted' },
-                { type: 'EntranceDocument', id: 'LIST-draft' },
-            ],
-        }),
 
-        postEntranceDocument: builder.mutation({
-            query: (id) => ({
-                url: `/admin/documents/entrance/${id}/post`,
-                method: 'POST',
-            }),
-            invalidatesTags: [
-                { type: 'Product', id: 'LIST' },
-                { type: 'EntranceDocument', id: 'LIST' },
-                { type: 'EntranceDocument', id: 'LIST-posted' },
-                { type: 'EntranceDocument', id: 'LIST-draft' },
-            ],
-        }),
 
-        deleteEntranceDocument: builder.mutation({
-            query: (id) => ({
-                url: `/admin/documents/entrance/${id}/`,
-                method: 'DELETE',
-            }),
-            invalidatesTags: [
-                { type: 'EntranceDocument', id: 'LIST' },
-                { type: 'EntranceDocument', id: 'LIST-posted' },
-                { type: 'EntranceDocument', id: 'LIST-draft' },
-            ],
-        }),
 
         // --- ЗАЯВКИ НА ТОВАР ---
         getProductRequests: builder.query({
@@ -334,6 +277,42 @@ export const productsApiSlice = createApi({
             ],
         }),
 
+        // --- ДОКУМЕНТЫ СПИСАНИЯ ---
+        getWriteOffDocuments: builder.query({
+            query: () => '/admin/documents/writeoff/',
+            providesTags: [{ type: 'WriteOffDocument', id: 'LIST' }],
+        }),
+
+        getWriteOffDocumentById: builder.query({
+            query: (id) => `/admin/documents/writeoff/${id}`,
+            providesTags: (result, error, id) => [{ type: 'WriteOffDocument', id }],
+        }),
+
+        createWriteOffDocument: builder.mutation({
+            query: (body) => ({
+                url: '/admin/documents/writeoff/',
+                method: 'POST',
+                body,
+            }),
+            invalidatesTags: [
+                { type: 'WriteOffDocument', id: 'LIST' },
+                { type: 'Product', id: 'LIST' },
+                { type: 'Product', id: 'STOCK_LIST' },
+            ],
+        }),
+
+        stornoWriteOffDocument: builder.mutation({
+            query: (id) => ({
+                url: `/admin/documents/writeoff/${id}/storno`,
+                method: 'POST',
+            }),
+            invalidatesTags: [
+                { type: 'WriteOffDocument', id: 'LIST' },
+                { type: 'Product', id: 'LIST' },
+                { type: 'Product', id: 'STOCK_LIST' },
+            ],
+        }),
+
         // --- ДОКУМЕНТЫ РЕАЛИЗАЦИИ ---
         getRealizationDocuments: builder.query({
             query: () => '/admin/documents/realization/',
@@ -366,17 +345,12 @@ export const {
     useGetProductByIdQuery,
     useGetStockProductsQuery,
     useUpdateProductMutation,
-    useWriteOffProductMutation,
     useUploadProductPhotosMutation,
     useDeleteProductPhotoMutation,
     useGetEntranceDocumentsQuery,
     useGetEntranceDocumentByIdQuery,
     useReceiveEntranceStockMutation,
     useStornoEntranceDocumentMutation,
-    useCreateEntranceDocumentMutation,
-    useUpdateEntranceDocumentMutation,
-    usePostEntranceDocumentMutation,
-    useDeleteEntranceDocumentMutation,
     useGetProductRequestsQuery,
     useGetProductRequestByIdQuery,
     useGetProductRequestReceiveItemsQuery,
@@ -390,6 +364,11 @@ export const {
     useCreateUnitMutation,
     useUpdateUnitMutation,
     useDeleteUnitMutation,
+    useGetWriteOffDocumentsQuery,
+    useGetWriteOffDocumentByIdQuery,
+    useCreateWriteOffDocumentMutation,
+    useStornoWriteOffDocumentMutation,
+    useGetProductMovementsQuery,
     useGetRealizationDocumentsQuery,
     useGetRealizationDocumentByIdQuery,
     useDeleteRealizationDocumentMutation,

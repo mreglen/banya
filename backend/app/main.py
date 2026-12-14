@@ -486,6 +486,113 @@ with engine.begin() as connection:
         )
     )
 
+    # === Переработка склада: авторство и дробные количества ===
+    connection.execute(
+        text(
+            """
+            ALTER TABLE entrance_documents
+            ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER REFERENCES users(user_id)
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE entrance_documents
+            ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE entrance_document_items
+            ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER REFERENCES users(user_id)
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE entrance_document_items
+            ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE realization_documents
+            ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER REFERENCES users(user_id)
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE products
+            ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER REFERENCES users(user_id)
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE products
+            ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()
+            """
+        )
+    )
+    # Количества int -> float (идемпотентно через проверку типа)
+    for table_name in (
+        "entrance_document_items",
+        "realization_document_items",
+        "reservation_products",
+        "product_request_items",
+    ):
+        connection.execute(
+            text(
+                f"""
+                DO $mig$
+                BEGIN
+                  IF EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = '{table_name}'
+                      AND column_name = 'quantity' AND udt_name = 'int4'
+                  ) THEN
+                    ALTER TABLE {table_name} ALTER COLUMN quantity TYPE DOUBLE PRECISION USING quantity::DOUBLE PRECISION;
+                  END IF;
+                END
+                $mig$;
+                """
+            )
+        )
+    # Backfill авторов поступлений по совпадению responsible_name с ФИО пользователя
+    connection.execute(
+        text(
+            """
+            UPDATE entrance_documents ed
+            SET created_by_user_id = u.user_id
+            FROM users u
+            WHERE ed.created_by_user_id IS NULL
+              AND ed.responsible_name IS NOT NULL
+              AND u.full_name = ed.responsible_name
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            UPDATE entrance_document_items edi
+            SET created_by_user_id = ed.created_by_user_id
+            FROM entrance_documents ed
+            WHERE edi.document_id = ed.id
+              AND edi.created_by_user_id IS NULL
+              AND ed.created_by_user_id IS NOT NULL
+            """
+        )
+    )
+
 app = FastAPI(title='Бани')
 
 # Add middleware to increase body size limit

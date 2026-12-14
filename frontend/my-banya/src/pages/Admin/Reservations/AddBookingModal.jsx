@@ -595,13 +595,14 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
   };
 
   const updateProductQuantity = (productId, newQty) => {
-    if (newQty !== '' && !/^\d+$/.test(newQty)) return;
+    if (newQty !== '' && !/^\d*([.,]\d{0,3})?$/.test(newQty)) return;
     const pid = Number(productId);
+    const parsed = parseFloat(newQty.replace(',', '.'));
     setFormData(prev => ({
       ...prev,
       selectedProducts: prev.selectedProducts.map(p =>
         Number(p.id) === pid
-          ? { ...p, quantity: newQty === '' ? '' : parseInt(newQty, 10) }
+          ? { ...p, quantity: newQty === '' ? '' : (Number.isFinite(parsed) ? parsed : '') }
           : p
       )
     }));
@@ -823,7 +824,7 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
         : null,
       products: formData.selectedProducts.map((p) => ({
         product_id: Number(p.id),
-        quantity: parseInt(p.quantity, 10) || 1,
+        quantity: parseFloat(String(p.quantity).replace(',', '.')) || 1,
         price: parseFloat(String(p.price ?? p.purchase_price ?? 0).replace(',', '.')) || 0,
       })),
       promotion_ids: selectedPromotionIds.map(Number),
@@ -930,7 +931,7 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
     const extraGuestCost = calculateExtraGuestCost(selectedBath, guestsNum, durationHours);
 
     const productItems = formData.selectedProducts.map((p) => {
-      const quantity = parseInt(p.quantity, 10) || 0;
+      const quantity = parseFloat(String(p.quantity).replace(',', '.')) || 0;
       const unitPrice = parseFloat(String(p.price ?? p.purchase_price ?? 0).replace(',', '.')) || 0;
       return {
         name: p.name,
@@ -1594,8 +1595,7 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
                           <span className="text-base text-gray-700">Кол-во:</span>
                           <input
                             type="text"
-                            inputMode="numeric"
-                            pattern="\d*"
+                            inputMode="decimal"
                             value={item.quantity}
                             onChange={(e) => updateProductQuantity(item.id, e.target.value)}
                             className={`w-16 px-2 py-1 border rounded text-base ${
@@ -1621,7 +1621,7 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
                       </div>
                       <div className="text-right">
                         <div className="text-base font-medium">
-                          {((parseInt(item.quantity, 10) || 0) * (parseFloat(String(item.price ?? item.purchase_price ?? 0).replace(',', '.')) || 0)).toFixed(2)} ₽
+                          {((parseFloat(String(item.quantity).replace(',', '.')) || 0) * (parseFloat(String(item.price ?? item.purchase_price ?? 0).replace(',', '.')) || 0)).toFixed(2)} ₽
                         </div>
                         {/* Показывать ошибку валидации */}
                         {validationErrors[`product_${item.id}`] && (

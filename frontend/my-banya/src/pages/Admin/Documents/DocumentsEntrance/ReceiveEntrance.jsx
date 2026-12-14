@@ -9,6 +9,7 @@ import {
 } from '../../../../redux/slices/productsApiSlice';
 import { useGetFinanceAccountsQuery } from '../../../../redux/slices/apiSlice';
 import ProductSelectionModal from './ProductSelectionModal';
+import QuickProductCreateModal from './QuickProductCreateModal';
 import { toast } from 'react-hot-toast';
 
 const draftKey = (userId, requestId) =>
@@ -19,6 +20,9 @@ function ReceiveEntrance() {
   const [searchParams] = useSearchParams();
   const requestId = searchParams.get('requestId')
     ? Number(searchParams.get('requestId'))
+    : null;
+  const presetProductId = searchParams.get('productId')
+    ? Number(searchParams.get('productId'))
     : null;
 
   const user = useSelector((state) => state.auth.user);
@@ -39,6 +43,7 @@ function ReceiveEntrance() {
   const [productSearch, setProductSearch] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
+  const [quickCreateName, setQuickCreateName] = useState(null);
   const searchRef = useRef(null);
   const hydratedRef = useRef(false);
 
@@ -106,6 +111,31 @@ function ReceiveEntrance() {
     user?.user_id,
   ]);
 
+  // Preset product from query param (e.g. "Принять" из карточки товара)
+  useEffect(() => {
+    if (!presetProductId || loadingProducts || !products.length) return;
+    const product = products.find((p) => p.id === presetProductId);
+    if (!product) return;
+    setItems((prev) => {
+      if (prev.some((i) => i.productId === product.id)) return prev;
+      return [
+        ...prev,
+        {
+          key: `p-${product.id}-${Date.now()}`,
+          productId: product.id,
+          name: product.name,
+          quantity: '',
+          purchasePrice:
+            product.last_purchase_price > 0
+              ? String(Math.round(product.last_purchase_price))
+              : '',
+          unitId: product.unit_id || null,
+        },
+      ];
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetProductId, loadingProducts, products]);
+
   // Persist draft (free receive only)
   useEffect(() => {
     if (!hydratedRef.current || requestId) return;
@@ -162,7 +192,10 @@ function ReceiveEntrance() {
       const next = [...prev];
       const cleaned =
         field === 'quantity' || field === 'purchasePrice'
-          ? value.replace(/\D/g, '')
+          ? value
+              .replace(',', '.')
+              .replace(/[^\d.]/g, '')
+              .replace(/(\..*)\./g, '$1')
           : value;
       next[index] = { ...next[index], [field]: cleaned };
       return next;
@@ -174,7 +207,7 @@ function ReceiveEntrance() {
   };
 
   const total = items.reduce(
-    (sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.purchasePrice) || 0),
+    (sum, item) => sum + (parseFloat(item.quantity) || 0) * (parseFloat(item.purchasePrice) || 0),
     0
   );
 
@@ -183,7 +216,7 @@ function ReceiveEntrance() {
       toast.error('Добавьте хотя бы один товар');
       return;
     }
-    if (items.some((i) => !Number(i.quantity))) {
+    if (items.some((i) => !(parseFloat(i.quantity) > 0))) {
       toast.error('Укажите количество для всех товаров');
       return;
     }
@@ -196,8 +229,8 @@ function ReceiveEntrance() {
         created_from_request_id: requestId || null,
         items: items.map((item) => ({
           product_id: item.productId,
-          quantity: Number(item.quantity),
-          purchase_price: Number(item.purchasePrice) || 0,
+          quantity: parseFloat(item.quantity) || 0,
+          purchase_price: parseFloat(item.purchasePrice) || 0,
         })),
       }).unwrap();
 
@@ -274,7 +307,7 @@ function ReceiveEntrance() {
                 placeholder="Найти товар..."
                 className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent [&::-webkit-search-cancel-button]:hidden"
               />
-              {dropdownOpen && searchResults.length > 0 && (
+              {dropdownOpen && (searchResults.length > 0 || productSearch.trim()) && (
                 <div className="absolute z-20 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-gray-200 rounded-lg shadow-lg">
                   {searchResults.map((p) => (
                     <button
@@ -289,6 +322,18 @@ function ReceiveEntrance() {
                       </div>
                     </button>
                   ))}
+                  {productSearch.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickCreateName(productSearch.trim());
+                        setDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2.5 text-sm bg-green-50 hover:bg-green-100 text-green-800 font-medium border-t border-green-100"
+                    >
+                      + Создать «{productSearch.trim()}»
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -331,7 +376,7 @@ function ReceiveEntrance() {
                       </label>
                       <input
                         type="text"
-                        inputMode="numeric"
+                        inputMode="decimal"
                         value={item.quantity}
                         onChange={(e) => updateItem(index, 'quantity', e.target.value)}
                         placeholder="0"
@@ -342,7 +387,7 @@ function ReceiveEntrance() {
                       <label className="block text-xs text-gray-500 mb-1">Цена закупки ₽</label>
                       <input
                         type="text"
-                        inputMode="numeric"
+                        inputMode="decimal"
                         value={item.purchasePrice}
                         onChange={(e) => updateItem(index, 'purchasePrice', e.target.value)}
                         placeholder="0"
@@ -411,6 +456,17 @@ function ReceiveEntrance() {
           </div>
         </div>
       </div>
+
+      <QuickProductCreateModal
+        isOpen={quickCreateName !== null}
+        initialName={quickCreateName || ''}
+        onClose={() => setQuickCreateName(null)}
+        onCreated={(product) => {
+          setQuickCreateName(null);
+          setProductSearch('');
+          addProduct(product);
+        }}
+      />
 
       <ProductSelectionModal
         isOpen={isCatalogOpen}

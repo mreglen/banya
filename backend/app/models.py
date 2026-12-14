@@ -162,10 +162,13 @@ class Product(Base):
     is_price_manual = Column(Boolean, nullable=False, default=False)
     min_stock = Column(Float, default=0.0)
     unit_id = Column(Integer, ForeignKey("units_of_measurement.id"), nullable=True)
+    created_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     category = relationship("Category", back_populates="products")
     photos = relationship("Photo", back_populates="product")
     unit = relationship("UnitOfMeasurement")
+    created_by = relationship("User", foreign_keys=[created_by_user_id])
 
 
 class UnitOfMeasurement(Base):
@@ -193,9 +196,12 @@ class EntranceDocument(Base):
     # Сторно: reverses_id — этот документ отменяет указанный; reversed_by_id — кем отменён
     reverses_id = Column(Integer, ForeignKey("entrance_documents.id"), nullable=True)
     reversed_by_id = Column(Integer, ForeignKey("entrance_documents.id"), nullable=True)
+    created_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     supplier = relationship("Partner", backref="entrance_documents")
     account = relationship("OrganizationAccount")
+    created_by = relationship("User", foreign_keys=[created_by_user_id])
     items = relationship("EntranceDocumentItem", back_populates="document", cascade="all, delete-orphan")
     created_from_request = relationship("ProductRequest", foreign_keys=[created_from_request_id])
     reverses = relationship("EntranceDocument", foreign_keys=[reverses_id], remote_side=[id], post_update=True)
@@ -208,11 +214,48 @@ class EntranceDocumentItem(Base):
     id = Column(Integer, primary_key=True, index=True)
     document_id = Column(Integer, ForeignKey("entrance_documents.id"), nullable=False)
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
-    quantity = Column(Integer, nullable=False)
+    quantity = Column(Float, nullable=False)
     purchase_price = Column(Float, nullable=False)
+    created_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     document = relationship("EntranceDocument", back_populates="items")
     product = relationship("Product")
+    created_by = relationship("User", foreign_keys=[created_by_user_id])
+
+
+# === Документы списания ===
+class WriteOffDocument(Base):
+    __tablename__ = "writeoff_documents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    date = Column(Date, nullable=False, default=date.today)
+    comment = Column(Text, nullable=True)
+    status = Column(String(20), nullable=False, default="posted")  # posted | reversed
+    created_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    reverses_id = Column(Integer, ForeignKey("writeoff_documents.id"), nullable=True)
+    reversed_by_id = Column(Integer, ForeignKey("writeoff_documents.id"), nullable=True)
+
+    created_by = relationship("User", foreign_keys=[created_by_user_id])
+    items = relationship("WriteOffDocumentItem", back_populates="document", cascade="all, delete-orphan")
+    reverses = relationship("WriteOffDocument", foreign_keys=[reverses_id], remote_side=[id], post_update=True)
+    reversed_by = relationship("WriteOffDocument", foreign_keys=[reversed_by_id], remote_side=[id], post_update=True)
+
+
+class WriteOffDocumentItem(Base):
+    __tablename__ = "writeoff_document_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    document_id = Column(Integer, ForeignKey("writeoff_documents.id", ondelete="CASCADE"), nullable=False)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    quantity = Column(Float, nullable=False)
+    created_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    document = relationship("WriteOffDocument", back_populates="items")
+    product = relationship("Product")
+    created_by = relationship("User", foreign_keys=[created_by_user_id])
 
 
 # === Заявки на товар ===
@@ -236,7 +279,7 @@ class ProductRequestItem(Base):
     id = Column(Integer, primary_key=True, index=True)
     request_id = Column(Integer, ForeignKey("product_requests.id", ondelete="CASCADE"), nullable=False)
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
-    quantity = Column(Integer, nullable=False)
+    quantity = Column(Float, nullable=False)
     purchase_price = Column(Float, nullable=False, default=0.0)
     status = Column(String(20), nullable=False, default="pending")  # pending | approved | rejected
     added_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
@@ -257,7 +300,7 @@ class ReservationProduct(Base):
 
     reservation_id = Column(Integer, ForeignKey('reservations.reservation_id'), primary_key=True)
     product_id = Column(Integer, ForeignKey('products.id'), primary_key=True)
-    quantity = Column(Integer, nullable=False, default=1)
+    quantity = Column(Float, nullable=False, default=1)
     # Цена продажи в этой брони (если null — берём текущую цену товара)
     sale_price = Column(Float, nullable=True)
 
@@ -510,10 +553,12 @@ class RealizationDocument(Base):
     client_phone = Column(String(20), nullable=False)
     total_amount = Column(Float, nullable=False, default=0.0)
     account_id = Column(Integer, ForeignKey("organization_accounts.id"), nullable=True)
+    created_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
 
     reservation = relationship("Reservation")
     bath = relationship("Bath")
     account = relationship("OrganizationAccount")
+    created_by = relationship("User", foreign_keys=[created_by_user_id])
     items = relationship("RealizationDocumentItem", back_populates="document", cascade="all, delete-orphan")
 
 
@@ -523,7 +568,7 @@ class RealizationDocumentItem(Base):
     id = Column(Integer, primary_key=True, index=True)
     document_id = Column(Integer, ForeignKey("realization_documents.id", ondelete="CASCADE"), nullable=False)
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
-    quantity = Column(Integer, nullable=False)
+    quantity = Column(Float, nullable=False)
     price = Column(Float, nullable=False)
 
     document = relationship("RealizationDocument", back_populates="items")

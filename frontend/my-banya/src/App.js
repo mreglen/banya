@@ -28,6 +28,8 @@ const AdminBathsList = lazy(() => import('./pages/Admin/AdminBaths/AdminBathsLis
 const BathForm = lazy(() => import('./pages/Admin/AdminBaths/BathForm'));
 const DocumentEntrance = lazy(() => import('./pages/Admin/Documents/DocumentsEntrance/DocumentEntrance'));
 const ReceiveEntrance = lazy(() => import('./pages/Admin/Documents/DocumentsEntrance/ReceiveEntrance'));
+const WriteOffs = lazy(() => import('./pages/Admin/Documents/DocumentsWriteOff/WriteOffs'));
+const WriteOffCreate = lazy(() => import('./pages/Admin/Documents/DocumentsWriteOff/WriteOffCreate'));
 const ProductRequestsList = lazy(() => import('./pages/Admin/Documents/ProductRequests/ProductRequestsList'));
 const AddProductRequest = lazy(() => import('./pages/Admin/Documents/ProductRequests/AddProductRequest'));
 const ProductRequestReview = lazy(() => import('./pages/Admin/Documents/ProductRequests/ProductRequestReview'));
@@ -35,7 +37,6 @@ const Clients = lazy(() => import('./pages/Admin/Company/Clients/Clients'));
 const ClientForm = lazy(() => import('./pages/Admin/Company/Clients/ClientsForm'));
 const Partner = lazy(() => import('./pages/Admin/Company/Partners/Partner'));
 const PartnerForm = lazy(() => import('./pages/Admin/Company/Partners/PartnerForm'));
-const AddProduct = lazy(() => import('./pages/Admin/Services/AddProduct'));
 const Storage = lazy(() => import('./pages/Admin/Storage/Storage'));
 const Product = lazy(() => import('./pages/Admin/Storage/Product'));
 const AddStorageProduct = lazy(() => import('./pages/Admin/Storage/AddStorageProduct'));
@@ -184,6 +185,8 @@ function AppWithLayout() {
           <Route path="documents/product-requests/add" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:manage"><AddProductRequest /></RoleBasedRoute>)} />
           <Route path="documents/product-requests/edit/:id" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:manage"><AddProductRequest /></RoleBasedRoute>)} />
           <Route path="documents/product-requests/:id" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><ProductRequestReview /></RoleBasedRoute>)} />
+          <Route path="documents/writeoff" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><WriteOffs /></RoleBasedRoute>)} />
+          <Route path="documents/writeoff/new" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:manage"><WriteOffCreate /></RoleBasedRoute>)} />
           <Route path="documents/realization" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><DocumentsRealization /></RoleBasedRoute>)} />
           <Route path="company/client" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="clients:view"><Clients /></RoleBasedRoute>)} />
           <Route path="company/client/edit/:id" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="clients:manage"><ClientForm /></RoleBasedRoute>)} />
@@ -199,7 +202,7 @@ function AppWithLayout() {
           <Route path="storage/nomenclature/add/product" element={withAdminSuspense(<RoleBasedRoute requiredPermission="storage:manage"><AddStorageProduct /></RoleBasedRoute>)} />
           <Route path="storage/product/:id" element={withAdminSuspense(<RoleBasedRoute requiredPermission="storage:view"><Product /></RoleBasedRoute>)} />
           <Route path="deletion-requests" element={withAdminSuspense(<RoleBasedRoute requiredPermission="staff:manage"><DeletionRequestsPage /></RoleBasedRoute>)} />
-          <Route path="add-product" element={withAdminSuspense(<RoleBasedRoute requiredPermission="storage:manage"><AddProduct /></RoleBasedRoute>)} />
+          <Route path="add-product" element={<Navigate to="/admin/storage/nomenclature/add/product" replace />} />
           <Route path="settings" element={withAdminSuspense(<RoleBasedRoute adminOnly><SettingsPage /></RoleBasedRoute>)} />
           <Route path="finance" element={withAdminSuspense(<RoleBasedRoute requiredPermission="finance:view"><Finance /></RoleBasedRoute>)} />
           <Route path="support" element={withAdminSuspense(<SupportPage />)} />

@@ -215,6 +215,18 @@ function Admin() {
                     Поступление
                   </NavLink>
                   <NavLink
+                    to="/admin/documents/writeoff"
+                    className={({ isActive }) =>
+                      `flex items-center px-4 py-2 rounded-lg text-sm transition ${isActive
+                        ? 'bg-green-100 text-green-800 font-medium'
+                        : 'text-gray-600 hover:bg-green-50 hover:text-green-700'
+                      }`
+                    }
+                  >
+                    <FileMinus2 className="w-4 h-4 mr-2" />
+                    Списания
+                  </NavLink>
+                  <NavLink
                     to="/admin/documents/product-requests"
                     className={({ isActive }) =>
                       `flex items-center px-4 py-2 rounded-lg text-sm transition ${isActive

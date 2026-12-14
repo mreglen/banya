@@ -176,6 +176,14 @@ function MobileSidebar({ isOpen, onClose }) {
                     Поступление
                   </NavLink>
                   <NavLink
+                    to="/admin/documents/writeoff"
+                    className="flex items-center px-4 py-2 text-sm text-gray-600 hover:bg-green-50 rounded-lg"
+                    onClick={onClose}
+                  >
+                    <FileMinus2 className="w-4 h-4 mr-2" />
+                    Списания
+                  </NavLink>
+                  <NavLink
                     to="/admin/documents/product-requests"
                     className="flex items-center px-4 py-2 text-sm text-gray-600 hover:bg-green-50 rounded-lg"
                     onClick={onClose}

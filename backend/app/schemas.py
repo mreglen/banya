@@ -83,14 +83,14 @@ class BathOut(BathBase):
 # === Товары в бронировании ===
 class ReservationProductCreate(BaseModel):
     product_id: int
-    quantity: int = 1
+    quantity: float = 1
     # Цена продажи в брони; если не передана — используется текущая цена товара
     price: Optional[float] = None
 
 class ReservationProductResponse(BaseModel):
     product_id: int
     name: str
-    quantity: int
+    quantity: float
     price: float
     unit_id: Optional[int] = None
 
@@ -523,6 +523,8 @@ class Product(ProductBase):
     min_stock: float = 0.0
     unit_id: Optional[int] = None
     photos: List[ProductPhotoOut] = []
+    created_by_user_id: Optional[int] = None
+    created_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
@@ -579,9 +581,17 @@ class WebsiteCategoryPreview(BaseModel):
 
 
 # === Приходные документы ===
+class UserBrief(BaseModel):
+    user_id: int
+    full_name: str
+
+    class Config:
+        from_attributes = True
+
+
 class EntranceDocumentItemBase(BaseModel):
     product_id: int
-    quantity: int
+    quantity: float
     purchase_price: float
 
 class EntranceDocumentItemCreate(EntranceDocumentItemBase):
@@ -590,6 +600,9 @@ class EntranceDocumentItemCreate(EntranceDocumentItemBase):
 class EntranceDocumentItemRead(EntranceDocumentItemBase):
     id: int
     product: Product
+    created_by_user_id: Optional[int] = None
+    created_by: Optional[UserBrief] = None
+    created_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
@@ -624,15 +637,70 @@ class EntranceDocumentRead(EntranceDocumentBase):
     id: int
     supplier: Optional[PartnerResponse] = None
     items: List[EntranceDocumentItemRead] = []
+    created_by_user_id: Optional[int] = None
+    created_by: Optional[UserBrief] = None
+    created_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
 
 
+# === Документы списания ===
+class WriteOffDocumentItemBase(BaseModel):
+    product_id: int
+    quantity: float
+
+class WriteOffDocumentItemCreate(WriteOffDocumentItemBase):
+    pass
+
+class WriteOffDocumentItemRead(WriteOffDocumentItemBase):
+    id: int
+    product: Optional[Product] = None
+    created_by_user_id: Optional[int] = None
+    created_by: Optional[UserBrief] = None
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+class WriteOffDocumentCreate(BaseModel):
+    date: Optional[date] = None
+    comment: Optional[str] = None
+    items: List[WriteOffDocumentItemCreate]
+
+class WriteOffDocumentRead(BaseModel):
+    id: int
+    date: date
+    comment: Optional[str] = None
+    status: str = "posted"
+    reverses_id: Optional[int] = None
+    reversed_by_id: Optional[int] = None
+    created_by_user_id: Optional[int] = None
+    created_by: Optional[UserBrief] = None
+    created_at: Optional[datetime] = None
+    items: List[WriteOffDocumentItemRead] = []
+
+    class Config:
+        from_attributes = True
+
+
+# === Лента движений товара ===
+class ProductMovementRead(BaseModel):
+    type: Literal["entrance", "writeoff", "realization"]
+    document_id: int
+    item_id: int
+    date: date
+    created_at: Optional[datetime] = None
+    quantity: float  # со знаком: + поступление, − списание/реализация
+    price: Optional[float] = None
+    user_name: Optional[str] = None
+    comment: Optional[str] = None
+
+
 class ProductRequestReceiveItem(BaseModel):
     id: int
     product_id: int
-    quantity: int
+    quantity: float
     purchase_price: float
     product: Optional[Product] = None
 
@@ -643,7 +711,7 @@ class ProductRequestReceiveItem(BaseModel):
 # === Заявки на товар ===
 class ProductRequestItemBase(BaseModel):
     product_id: int
-    quantity: int
+    quantity: float
     purchase_price: float = 0.0
 
 
@@ -928,7 +996,7 @@ class AuditLogResponse(BaseModel):
 # === Документы реализации ===
 class RealizationDocumentItemBase(BaseModel):
     product_id: int
-    quantity: int
+    quantity: float
     price: float
 
 class RealizationDocumentItemRead(RealizationDocumentItemBase):
@@ -949,6 +1017,8 @@ class RealizationDocumentRead(RealizationDocumentBase):
     id: int
     bath_id: Optional[int] = None
     bath_name: Optional[str] = None
+    created_by_user_id: Optional[int] = None
+    created_by: Optional[UserBrief] = None
     items: List[RealizationDocumentItemRead] = []
     
     class Config:

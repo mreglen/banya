@@ -269,6 +269,7 @@ def create_reservation(
             client_phone=db_reservation.client_phone,
             total_amount=db_reservation.total_cost,
             account_id=reservation.income_account_id,
+            created_by_user_id=current_user.user_id,
         )
         db.add(realization_doc)
         db.flush()
@@ -516,6 +517,7 @@ def update_reservation(
                             client_phone=db_reservation.client_phone,
                             total_amount=-abs(old_total_cost),
                             account_id=old_income_account_id,
+                            created_by_user_id=current_user.user_id,
                         )
                         db.add(reversal_doc)
                         print("✅ Added reversal realization document for closed-status revert")
@@ -734,6 +736,7 @@ def update_reservation(
                 client_phone=db_reservation.client_phone,
                 total_amount=db_reservation.total_cost,
                 account_id=db_reservation.income_account_id,
+                created_by_user_id=current_user.user_id,
             )
             db.add(realization_doc)
             db.flush()
