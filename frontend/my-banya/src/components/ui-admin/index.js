@@ -6,3 +6,4 @@ export { default as EmptyState } from './EmptyState';
 export { default as PageHeader } from './PageHeader';
 export { default as Table, Tr, Td } from './Table';
 export { Input, Select, Textarea, inputClass } from './Input';
+export { default as Spinner } from './Spinner';
