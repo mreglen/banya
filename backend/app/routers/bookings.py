@@ -184,6 +184,7 @@ def get_all_bookings(db: Session = Depends(database.get_db)):
             "email": booking.email,
             "notes": booking.notes,
             "is_read": booking.is_read,
+            "reservation_id": booking.reservation_id,
             "created_at": booking.created_at.isoformat(),
             "bath": {
                 "bath_id": booking.bath.bath_id,
@@ -216,3 +217,27 @@ def mark_booking_as_read(booking_id: int, db: Session = Depends(database.get_db)
         db.commit()
 
     return {"booking_id": booking.booking_id, "is_read": booking.is_read}
+
+
+@router.put("/{booking_id}/link-reservation", status_code=status.HTTP_200_OK)
+def link_booking_to_reservation(
+    booking_id: int,
+    payload: dict,
+    db: Session = Depends(database.get_db)
+):
+    """Привязать заявку с сайта к созданной брони (заявка обработана)."""
+    booking = db.query(models.Booking).filter(models.Booking.booking_id == booking_id).first()
+    if not booking:
+        raise HTTPException(status_code=404, detail="Заявка не найдена")
+
+    reservation_id = payload.get("reservation_id")
+    reservation = db.query(models.Reservation).filter(
+        models.Reservation.reservation_id == reservation_id
+    ).first()
+    if not reservation:
+        raise HTTPException(status_code=404, detail="Бронь не найдена")
+
+    booking.reservation_id = reservation_id
+    booking.is_read = True
+    db.commit()
+    return {"booking_id": booking.booking_id, "reservation_id": reservation_id, "is_read": True}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Modal, Button, Input, Select, Badge } from '../../../components/ui-admin';
 import {
   useCreateFinanceAccountMutation,
   useDeleteFinanceAccountMutation,
@@ -6,17 +7,26 @@ import {
   useUpdateFinanceAccountMutation,
 } from '../../../redux/slices/apiSlice';
 
+const KIND_LABELS = {
+  cash: 'Наличные',
+  card: 'Карта / перевод',
+  qr: 'QR / онлайн',
+  bank: 'Расчётный счёт',
+};
+
+const KIND_COLORS = {
+  cash: 'green',
+  card: 'blue',
+  qr: 'purple',
+  bank: 'gray',
+};
+
 const EMPTY_FORM = {
+  name: '',
+  kind: 'cash',
   bank_name: '',
   account_number: '',
   is_active: true,
-};
-
-const formatAccountNumber = (value) => {
-  const digits = String(value || '').replace(/\s+/g, '');
-  if (!digits) return 'Без номера';
-  if (digits.length <= 8) return digits;
-  return `${digits.slice(0, 4)} •••• ${digits.slice(-4)}`;
 };
 
 function AccountsModal({ onClose }) {
@@ -32,7 +42,7 @@ function AccountsModal({ onClose }) {
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    if (!form.bank_name.trim() || !form.account_number.trim()) return;
+    if (!form.name.trim()) return;
 
     if (editingId) {
       await updateAccount({ account_id: editingId, ...form }).unwrap();
@@ -47,6 +57,8 @@ function AccountsModal({ onClose }) {
   const onEdit = (account) => {
     setEditingId(account.id);
     setForm({
+      name: account.name || '',
+      kind: account.kind || 'cash',
       bank_name: account.bank_name || '',
       account_number: account.account_number || '',
       is_active: !!account.is_active,
@@ -54,6 +66,7 @@ function AccountsModal({ onClose }) {
   };
 
   const onDelete = async (accountId) => {
+    if (!window.confirm('Удалить кассу? Операции по ней останутся в истории.')) return;
     await deleteAccount(accountId).unwrap();
     if (editingId === accountId) {
       setEditingId(null);
@@ -61,93 +74,77 @@ function AccountsModal({ onClose }) {
     }
   };
 
+  const set = (key) => (e) =>
+    setForm((prev) => ({ ...prev, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-3xl rounded-2xl bg-white p-5 shadow-xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-xl font-bold text-gray-900">Счета организации</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-gray-300 px-3 py-1 text-sm text-gray-700 hover:bg-gray-100"
-          >
-            Закрыть
-          </button>
-        </div>
-
-        <form onSubmit={onSubmit} className="mb-5 grid grid-cols-1 gap-3 rounded-xl border border-gray-200 p-4 md:grid-cols-4">
-          <input
-            type="text"
-            value={form.bank_name}
-            onChange={(e) => setForm((prev) => ({ ...prev, bank_name: e.target.value }))}
-            placeholder="Название банка"
-            className="rounded-lg border border-gray-300 px-3 py-2"
-          />
-          <input
-            type="text"
-            value={form.account_number}
-            onChange={(e) => setForm((prev) => ({ ...prev, account_number: e.target.value }))}
-            placeholder="Номер счета"
-            className="rounded-lg border border-gray-300 px-3 py-2"
-          />
-          <label className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm">
-            <input
-              type="checkbox"
-              checked={form.is_active}
-              onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
-            />
-            Активен
-          </label>
-          <button
-            type="submit"
-            disabled={isBusy}
-            className="rounded-lg bg-green-600 px-3 py-2 text-white hover:bg-green-700 disabled:opacity-50"
-          >
-            {editingId ? 'Сохранить' : 'Добавить'}
-          </button>
-        </form>
-
-        {isLoading ? (
-          <p className="text-gray-600">Загрузка счетов...</p>
-        ) : (
-          <div className="space-y-2">
-            {accounts.map((account) => (
-              <div key={account.id} className="flex flex-col gap-2 rounded-xl border border-gray-200 p-3 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <p className="font-semibold text-gray-900">{account.bank_name}</p>
-                  <p className="text-sm text-gray-600">
-                    Счет: {formatAccountNumber(account.account_number)}
-                  </p>
-                  <p className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                    account.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
-                  }`}>
-                    {account.is_active ? 'Активный (используется в бронировании)' : 'Неактивный'}
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onEdit(account)}
-                    className="rounded-lg border border-gray-300 px-3 py-1 text-sm text-gray-700 hover:bg-gray-100"
-                  >
-                    Изменить
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => onDelete(account.id)}
-                    className="rounded-lg border border-red-300 px-3 py-1 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
-                  >
-                    Удалить
-                  </button>
-                </div>
-              </div>
+    <Modal isOpen onClose={onClose} title="Кассы и счета" size="lg">
+      <form onSubmit={onSubmit} className="mb-5 space-y-3 rounded-xl bg-gray-50 p-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <Input label="Название" value={form.name} onChange={set('name')} placeholder="Например: Касса наличные" required />
+          <Select label="Тип" value={form.kind} onChange={set('kind')}>
+            {Object.entries(KIND_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
             ))}
-            {!accounts.length && <p className="text-sm text-gray-500">Счета пока не добавлены.</p>}
+          </Select>
+        </div>
+        {form.kind === 'bank' && (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <Input label="Банк" value={form.bank_name} onChange={set('bank_name')} placeholder="Название банка" />
+            <Input label="Номер счёта" value={form.account_number} onChange={set('account_number')} placeholder="40702..." />
           </div>
         )}
-      </div>
-    </div>
+        <div className="flex items-center justify-between gap-3">
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" checked={form.is_active} onChange={set('is_active')} />
+            Активна
+          </label>
+          <Button type="submit" disabled={isBusy || !form.name.trim()}>
+            {editingId ? 'Сохранить' : 'Добавить кассу'}
+          </Button>
+        </div>
+      </form>
+
+      {isLoading ? (
+        <p className="text-gray-600">Загрузка...</p>
+      ) : (
+        <div className="space-y-2">
+          {accounts.map((account) => (
+            <div key={account.id} className="flex items-center justify-between gap-2 rounded-xl ring-1 ring-gray-200 p-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-semibold text-gray-900 truncate">
+                    {account.name || account.bank_name || `Касса #${account.id}`}
+                  </p>
+                  <Badge color={KIND_COLORS[account.kind] || 'gray'}>
+                    {KIND_LABELS[account.kind] || account.kind}
+                  </Badge>
+                  {!account.is_active && <Badge color="gray">неактивна</Badge>}
+                </div>
+                {account.kind === 'bank' && account.account_number && (
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    {account.bank_name} · {account.account_number}
+                  </p>
+                )}
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <Button variant="secondary" size="sm" onClick={() => onEdit(account)}>
+                  Изменить
+                </Button>
+                <Button variant="danger" size="sm" disabled={isBusy} onClick={() => onDelete(account.id)}>
+                  Удалить
+                </Button>
+              </div>
+            </div>
+          ))}
+          {!accounts.length && (
+            <p className="text-sm text-gray-500">
+              Кассы пока не добавлены. Создайте хотя бы «Наличные», чтобы разделять деньги по способам оплаты.
+            </p>
+          )}
+        </div>
+      )}
+    </Modal>
   );
 }
 

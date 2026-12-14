@@ -5,7 +5,6 @@ import { apiSlice } from './slices/apiSlice';
 import { productsApiSlice } from './slices/productsApiSlice';
 import { reservationApiSlice } from './slices/reservationSlice';
 import { settingsApiSlice } from './slices/settingsApiSlice';
-import { supportApi } from './supportApiSlice';
 import deletionRequestsSlice from './slices/deletionRequestsSlice';
 import bookingReducer from './slices/bookingSlice';
 import productRequestFormReducer from './slices/productRequestFormSlice';
@@ -20,7 +19,6 @@ export const store = configureStore({
     booking: bookingReducer,
     productRequestForm: productRequestFormReducer,
     deletionRequests: deletionRequestsSlice,
-    [supportApi.reducerPath]: supportApi.reducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware()
@@ -28,5 +26,5 @@ export const store = configureStore({
       .concat(productsApiSlice.middleware)
       .concat(reservationApiSlice.middleware)
       .concat(settingsApiSlice.middleware)
-      .concat(supportApi.middleware),
+,
 });

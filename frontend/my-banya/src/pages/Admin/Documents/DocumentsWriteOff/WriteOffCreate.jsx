@@ -21,6 +21,7 @@ function WriteOffCreate() {
 
   const [items, setItems] = useState([]);
   const [comment, setComment] = useState('');
+  const [reason, setReason] = useState('damage');
   const [productSearch, setProductSearch] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const searchRef = useRef(null);
@@ -120,6 +121,7 @@ function WriteOffCreate() {
     try {
       await createWriteOff({
         date: new Date().toISOString().slice(0, 10),
+        reason,
         comment: comment || null,
         items: items.map((item) => ({
           product_id: item.productId,
@@ -225,12 +227,26 @@ function WriteOffCreate() {
         <div className="bg-white rounded-xl shadow p-4 space-y-3">
           <div>
             <label className="block text-xs text-gray-500 mb-1">Причина списания</label>
+            <select
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+            >
+              <option value="damage">Порча / брак</option>
+              <option value="bath_needs">Расход на нужды бани</option>
+              <option value="staff">Персонал</option>
+              <option value="other">Другое</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs text-gray-500 mb-1">Комментарий (необязательно)</label>
             <input
               type="text"
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
-              placeholder="Например: порча, истёк срок, расход на нужды"
+              placeholder="Например: разбили бутылку, истёк срок"
             />
           </div>
 

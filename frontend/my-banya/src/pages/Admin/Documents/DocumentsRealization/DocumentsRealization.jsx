@@ -219,7 +219,7 @@ function DocumentsRealization() {
       <div className="min-h-screen bg-gray-50 p-4 md:p-8">
         <div className="max-w-3xl mx-auto">
           <div className="bg-white rounded-xl sm:rounded-2xl shadow p-6 border border-red-100">
-            <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-3">Реализация</h1>
+            <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-3">Продажи</h1>
             <p className="text-red-700 mb-3">Не удалось загрузить брони.</p>
             <p className="text-sm text-gray-600 mb-4">
               {error?.data?.detail || error?.error || 'Проверьте доступность backend API.'}
@@ -241,7 +241,7 @@ function DocumentsRealization() {
     <div className="min-h-screen bg-gray-50 md:p-8">
       <div className="max-w-7xl mx-auto">
         <div className="hidden md:block mb-6 md:mb-8">
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-800">Документы реализации</h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-gray-800">Документы продаж</h1>
           <p className="text-gray-600 mt-1 md:mt-2">
             Все брони — нажмите на строку, чтобы открыть и отредактировать
           </p>

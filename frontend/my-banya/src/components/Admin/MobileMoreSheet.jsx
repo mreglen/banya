@@ -13,7 +13,7 @@ function MobileMoreSheet({ isOpen, onClose, user, moreSections }) {
     window.location.href = '/admin/login';
   };
 
-  const sectionOrder = ['operations', 'documents', 'company', 'system'];
+  const sectionOrder = ['operations', 'storage', 'system'];
 
   return (
     <div className="md:hidden fixed inset-0 z-50">

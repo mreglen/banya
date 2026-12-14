@@ -96,7 +96,9 @@ def check_overlap(db: Session, bath_id: int, start: datetime, end: datetime, exc
 
 @router.get("/", response_model=List[schemas.ReservationResponse])
 def get_reservations(
-    date: str = None, 
+    date: str = None,
+    date_from: str = None,
+    date_to: str = None,
     bath_id: int = None,
     status: str = None,
     db: Session = Depends(database.get_db),
@@ -125,6 +127,22 @@ def get_reservations(
             models.Reservation.start_datetime < end_of_day,
             models.Reservation.end_datetime > start_of_day
         )
+
+    # Диапазон дат (для недельного календаря): пересечение интервалов
+    if date_from is not None or date_to is not None:
+        try:
+            range_start = datetime.strptime(date_from, "%Y-%m-%d").date() if date_from else None
+            range_end = datetime.strptime(date_to, "%Y-%m-%d").date() if date_to else None
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD")
+        if range_start:
+            query = query.filter(
+                models.Reservation.end_datetime > datetime.combine(range_start, datetime.min.time())
+            )
+        if range_end:
+            query = query.filter(
+                models.Reservation.start_datetime < datetime.combine(range_end, datetime.max.time())
+            )
 
     if bath_id is not None:
         query = query.filter(models.Reservation.bath_id == bath_id)

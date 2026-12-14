@@ -1,13 +1,13 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import {
-  FileMinus2,
   Globe,
   Package,
   FileText,
   LayoutDashboard,
   Wallet,
-  ShieldCheck,
+  ShoppingCart,
+  CalendarDays,
   Menu,
 } from 'lucide-react';
 import { useAdminNav } from '../../hooks/useAdminNav';
@@ -16,13 +16,13 @@ import { useUnreadBookingsCount } from '../../hooks/useUnreadBookingsCount';
 import MobileMoreSheet from './MobileMoreSheet';
 
 const ICONS = {
-  realization: FileMinus2,
+  reservations: CalendarDays,
   bookings: Globe,
   storage: Package,
+  sales: ShoppingCart,
   documents: FileText,
   summary: LayoutDashboard,
   finance: Wallet,
-  system: ShieldCheck,
 };
 
 function MobileBottomNav() {

@@ -1,4 +1,4 @@
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles  
 from app.database import Base, engine
 from app import models  # noqa: F401 - важно для регистрации моделей в metadata
@@ -6,7 +6,6 @@ from app.routers import api_router
 from app.routers import promotions
 from app.routers import audit_logs
 from app.routers.seo import router as seo_router
-from app.websocket import websocket_endpoint
 from fastapi.middleware.cors import CORSMiddleware
 import os
 from pathlib import Path
@@ -351,14 +350,6 @@ with engine.begin() as connection:
     connection.execute(
         text(
             """
-            ALTER TABLE entrance_documents
-            ALTER COLUMN supplier_id DROP NOT NULL
-            """
-        )
-    )
-    connection.execute(
-        text(
-            """
             CREATE TABLE IF NOT EXISTS product_request_items (
                 id SERIAL PRIMARY KEY,
                 request_id INTEGER NOT NULL REFERENCES product_requests(id) ON DELETE CASCADE,
@@ -593,6 +584,70 @@ with engine.begin() as connection:
         )
     )
 
+    # === Переработка: удаление клиентов/поставщиков/поддержки, кассы, причины списаний ===
+    # Сначала убираем FK на partners, затем удаляем сами таблицы
+    connection.execute(
+        text(
+            """
+            ALTER TABLE entrance_documents
+            DROP COLUMN IF EXISTS supplier_id
+            """
+        )
+    )
+    connection.execute(text("DROP TABLE IF EXISTS support_ticket_attachments"))
+    connection.execute(text("DROP TABLE IF EXISTS support_messages"))
+    connection.execute(text("DROP TABLE IF EXISTS support_tickets"))
+    connection.execute(text("DROP TABLE IF EXISTS clients"))
+    connection.execute(text("DROP TABLE IF EXISTS partners"))
+    connection.execute(
+        text(
+            """
+            ALTER TABLE writeoff_documents
+            ADD COLUMN IF NOT EXISTS reason VARCHAR(50) NOT NULL DEFAULT 'other'
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE organization_accounts
+            ADD COLUMN IF NOT EXISTS name VARCHAR(100) NOT NULL DEFAULT ''
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE organization_accounts
+            ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'cash'
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE organization_accounts
+            ALTER COLUMN bank_name DROP NOT NULL
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE organization_accounts
+            ALTER COLUMN account_number DROP NOT NULL
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE bookings
+            ADD COLUMN IF NOT EXISTS reservation_id INTEGER REFERENCES reservations(reservation_id)
+            """
+        )
+    )
+
 app = FastAPI(title='Бани')
 
 # Add middleware to increase body size limit
@@ -629,8 +684,3 @@ app.include_router(api_router)
 app.include_router(seo_router)
 app.include_router(promotions.router, prefix="/api", tags=["promotions"])
 app.include_router(audit_logs.router)
-
-# WebSocket endpoint для чата поддержки
-@app.websocket("/ws/support/{ticket_id}")
-async def websocket_support_endpoint(websocket: WebSocket, ticket_id: int, token: str = None):
-    await websocket_endpoint(websocket, ticket_id, token=token)

@@ -3,6 +3,9 @@ import { useLocation } from 'react-router-dom';
 import ReservationsFilters from '../Reservations/ReservationsFilters';
 import AddBookingModal from '../Reservations/AddBookingModal';
 import ReservationsSkeleton from './ReservationsSkeleton';
+import WeekCalendar from './WeekCalendar';
+import SiteRequestsPanel from './SiteRequestsPanel';
+import { useGetBookingsQuery } from '../../../redux/slices/apiSlice';
 import { useGetBathsQuery } from '../../../redux/slices/apiSlice';
 import { useGetSettingsQuery } from '../../../redux/slices/settingsApiSlice';
 import {
@@ -70,7 +73,13 @@ function AdminReservationsNew() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState(null);
   const [activeBathId, setActiveBathId] = useState(null);
+  const [viewMode, setViewMode] = useState('week'); // week | day | requests
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [prefillData, setPrefillData] = useState(null);
+  const [linkAfterCreate, setLinkAfterCreate] = useState(null);
   const [deleteReservation] = useDeleteReservationMutation();
+  const { data: siteBookings = [] } = useGetBookingsQuery();
+  const unreadRequestsCount = siteBookings.filter((b) => !b.is_read && !b.reservation_id).length;
 
   const { data: baths = [], isLoading: isLoadingBaths } = useGetBathsQuery();
   const { data: settings } = useGetSettingsQuery();
@@ -206,12 +215,20 @@ function AdminReservationsNew() {
   const handleCloseAllModals = useCallback(() => {
     setEditingBooking(null);
     setIsAddModalOpen(false);
+    setPrefillData(null);
+    setLinkAfterCreate(null);
     refetchReservations();
   }, [refetchReservations]);
 
   const handleCreateBookingSuccess = useCallback((createdReservation) => {
     setEditingBooking(null);
     setIsAddModalOpen(false);
+
+    if (linkAfterCreate && createdReservation?.reservation_id) {
+      linkAfterCreate(createdReservation.reservation_id);
+    }
+    setLinkAfterCreate(null);
+    setPrefillData(null);
 
     const createdDate =
       createdReservation?.selected_date ||
@@ -232,6 +249,33 @@ function AdminReservationsNew() {
 
   const handleSetActiveBath = useCallback((bathId) => {
     setActiveBathId(bathId);
+  }, []);
+
+  const handleWeekBookingClick = useCallback((booking) => {
+    setEditingBooking(booking);
+  }, []);
+
+  const handleWeekCellClick = useCallback((bathId, ymd) => {
+    setPrefillData({ bath_id: bathId, date: ymd, start_time: '12:00', duration_hours: 2 });
+    setEditingBooking(null);
+    setIsAddModalOpen(true);
+  }, []);
+
+  const handleCreateFromRequest = useCallback((booking, onLinked) => {
+    setPrefillData({
+      booking_id: booking.booking_id,
+      bath_id: booking.bath_id,
+      date: booking.date,
+      start_time: booking.start_time || '12:00',
+      duration_hours: booking.duration_hours || 2,
+      guests: booking.guests,
+      client_name: booking.name,
+      client_phone: booking.phone,
+      notes: booking.notes,
+    });
+    setLinkAfterCreate(() => onLinked);
+    setEditingBooking(null);
+    setIsAddModalOpen(true);
   }, []);
 
   // 4. Проверка загрузки
@@ -255,6 +299,50 @@ function AdminReservationsNew() {
         Записи на {formattedDate}
       </h2>
 
+      {/* Переключение вида: неделя / день / заявки */}
+      <div className="mb-4 flex flex-wrap gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-gray-100 w-fit">
+        {[
+          { key: 'week', label: 'Неделя' },
+          { key: 'day', label: 'День' },
+          { key: 'requests', label: 'Заявки', badge: unreadRequestsCount },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setViewMode(tab.key)}
+            className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium transition ${
+              viewMode === tab.key
+                ? 'bg-green-600 text-white'
+                : 'text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            {tab.label}
+            {tab.badge > 0 && (
+              <span className={`min-w-[1.25rem] rounded-full px-1 text-center text-xs font-bold ${
+                viewMode === tab.key ? 'bg-white text-green-700' : 'bg-red-500 text-white'
+              }`}>
+                {tab.badge}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {viewMode === 'week' && (
+        <WeekCalendar
+          baths={bathsToDisplay.map((b) => ({ bath_id: b.bath_id, name: b.bathName }))}
+          weekOffset={weekOffset}
+          onWeekChange={setWeekOffset}
+          onBookingClick={handleWeekBookingClick}
+          onCellClick={handleWeekCellClick}
+        />
+      )}
+
+      {viewMode === 'requests' && (
+        <SiteRequestsPanel onCreateReservation={handleCreateFromRequest} />
+      )}
+
+      <div className={viewMode === 'day' ? '' : 'hidden'}>
       <ReservationsFilters
         onApply={handleApply}
         onAddBooking={handleAddBooking}
@@ -611,15 +699,18 @@ function AdminReservationsNew() {
         )}
       </div>
 
+      </div>
+
       {/* Modals */}
       {(isAddModalOpen || editingBooking !== null) && (
         <AddBookingModal
-          key={editingBooking?.reservation_id ?? 'new'}
+          key={editingBooking?.reservation_id ?? (prefillData ? `prefill-${prefillData.booking_id ?? `${prefillData.bath_id}-${prefillData.date}`}` : 'new')}
           isOpen
           onClose={handleCloseAllModals}
           booking={editingBooking}
           selectedDate={filters.date}
           onCreateSuccess={handleCreateBookingSuccess}
+          prefillData={prefillData}
         />
       )}
     </div>

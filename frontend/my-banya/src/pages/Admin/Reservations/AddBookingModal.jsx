@@ -16,6 +16,7 @@ import {
   useGetReservationsByDateQuery,
 } from '../../../redux/slices/reservationSlice';
 import { useGetPaymentQrCodeQuery } from '../../../redux/slices/settingsApiSlice';
+import { useGetFinanceAccountsQuery } from '../../../redux/slices/apiSlice';
 
 import ProductSelectionModal from '../../Admin/Documents/DocumentsEntrance/ProductSelectionModal';
 import {
@@ -140,6 +141,7 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
   const lockStatus = (isClosedBooking && !canRevertClosed) || !canManageReservation;
   const [updateReservation, { isLoading: isUpdating }] = useUpdateReservationMutation();
   const [createReservation, { isLoading: isCreating }] = useCreateReservationMutation();
+  const { data: financeAccounts = [] } = useGetFinanceAccountsQuery({ active_only: true });
   const [deleteReservation, { isLoading: isDeleting }] = useDeleteReservationMutation();
 
   let initialNewDate =
@@ -155,6 +157,7 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
     client_name: '',
     client_phone: '',
     prepayment: '',
+    income_account_id: '',
     notes: '',
     guests: '',
     status_id: 1,
@@ -349,6 +352,7 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
         client_name: booking.client_name || '',
         client_phone: booking.client_phone || '',
         prepayment: booking.prepayment != null && booking.prepayment > 0 ? String(booking.prepayment) : '',
+        income_account_id: booking.income_account_id ? String(booking.income_account_id) : '',
         notes: booking.notes || '',
         guests: guestsNorm,
         status_id: statusIdFromBooking,
@@ -816,6 +820,7 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
       client_name: formData.client_name.trim(),
       client_phone: normalizedPhone,
       prepayment: formData.prepayment === '' ? 0 : parseInt(formData.prepayment, 10) || 0,
+      income_account_id: formData.income_account_id ? parseInt(formData.income_account_id, 10) : null,
       notes: formData.notes && formData.notes.trim() !== '' ? formData.notes.trim() : null,
       guests: parseInt(formData.guests, 10) || 1,
       status_id: submitStatusId,
@@ -1491,6 +1496,22 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
                   <span>⚠</span> {validationErrors.prepayment}
                 </p>
               )}
+            </div>
+            <div>
+              <label className="block text-base font-medium text-gray-700 mb-2">Касса оплаты</label>
+              <select
+                name="income_account_id"
+                value={formData.income_account_id}
+                onChange={handleChange}
+                className="w-full px-3 py-2.5 sm:px-4 sm:py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 text-base sm:text-lg"
+              >
+                <option value="">— не указана —</option>
+                {financeAccounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name || acc.bank_name || `Касса #${acc.id}`}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

@@ -24,7 +24,6 @@ def _load_document(db: Session, doc_id: int) -> EntranceDocument:
     doc = (
         db.query(EntranceDocument)
         .options(
-            joinedload(EntranceDocument.supplier),
             joinedload(EntranceDocument.created_by),
             joinedload(EntranceDocument.items).joinedload(EntranceDocumentItem.product),
             joinedload(EntranceDocument.items).joinedload(EntranceDocumentItem.created_by),
@@ -125,7 +124,6 @@ def _create_posted_document(
 
     db_doc = EntranceDocument(
         date=date_value,
-        supplier_id=None,
         responsible_name=responsible_name,
         supplier_number=None,
         comment=comment,
@@ -172,7 +170,6 @@ def get_documents(
 ):
     """Журнал: по умолчанию все не-draft (posted + reversed)."""
     query = db.query(EntranceDocument).options(
-        joinedload(EntranceDocument.supplier),
         joinedload(EntranceDocument.created_by),
         joinedload(EntranceDocument.items).joinedload(EntranceDocumentItem.product),
         joinedload(EntranceDocument.items).joinedload(EntranceDocumentItem.created_by),

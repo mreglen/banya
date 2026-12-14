@@ -33,15 +33,10 @@ const WriteOffCreate = lazy(() => import('./pages/Admin/Documents/DocumentsWrite
 const ProductRequestsList = lazy(() => import('./pages/Admin/Documents/ProductRequests/ProductRequestsList'));
 const AddProductRequest = lazy(() => import('./pages/Admin/Documents/ProductRequests/AddProductRequest'));
 const ProductRequestReview = lazy(() => import('./pages/Admin/Documents/ProductRequests/ProductRequestReview'));
-const Clients = lazy(() => import('./pages/Admin/Company/Clients/Clients'));
-const ClientForm = lazy(() => import('./pages/Admin/Company/Clients/ClientsForm'));
-const Partner = lazy(() => import('./pages/Admin/Company/Partners/Partner'));
-const PartnerForm = lazy(() => import('./pages/Admin/Company/Partners/PartnerForm'));
 const Storage = lazy(() => import('./pages/Admin/Storage/Storage'));
 const Product = lazy(() => import('./pages/Admin/Storage/Product'));
 const AddStorageProduct = lazy(() => import('./pages/Admin/Storage/AddStorageProduct'));
 const DocumentsRealization = lazy(() => import('./pages/Admin/Documents/DocumentsRealization/DocumentsRealization'));
-const DeletionRequestsPage = lazy(() => import('./pages/Admin/DeletionRequestsPage/DeletionRequestsPage'));
 const Users = lazy(() => import('./pages/Admin/Company/Staffs/Users'));
 const UserForm = lazy(() => import('./pages/Admin/Company/Staffs/UserForm'));
 const Organization = lazy(() => import('./pages/Admin/Company/Organization/Organization'));
@@ -49,14 +44,10 @@ const AdminDashboard = lazy(() => import('./pages/Admin/AdminDashboard'));
 const PasswordResetRequest = lazy(() => import('./pages/Admin/AdminLogin/PasswordResetRequest'));
 const PasswordResetVerify = lazy(() => import('./pages/Admin/AdminLogin/PasswordResetVerify'));
 const PasswordResetComplete = lazy(() => import('./pages/Admin/AdminLogin/PasswordResetComplete'));
-const AdministratorHubPage = lazy(() => import('./pages/Admin/Administrator/AdministratorHubPage'));
 const AdministratorAuditPage = lazy(() => import('./pages/Admin/Administrator/AdministratorPageNew'));
 const Roles = lazy(() => import('./pages/Admin/Company/Staffs/Roles/Roles'));
 const Promotions = lazy(() => import('./pages/Admin/Promotions/Promotions'));
 const SettingsPage = lazy(() => import('./pages/Admin/Settings/SettingsPage'));
-const SupportPage = lazy(() => import('./pages/Admin/Support/SupportPage'));
-const CreateTicketForm = lazy(() => import('./pages/Admin/Support/CreateTicketForm'));
-const ChatPage = lazy(() => import('./pages/Admin/Support/ChatPage'));
 const ReservationPrintDocument = lazy(() => import('./pages/Admin/Reservations/ReservationPrintDocument'));
 const AdminNotFound = lazy(() => import('./pages/Admin/AdminNotFound/AdminNotFound'));
 const Finance = lazy(() => import('./pages/Admin/Finance/Finance'));
@@ -166,7 +157,7 @@ function AppWithLayout() {
           )} />
           <Route path="summary" element={withAdminSuspense(<AdminDashboard />)} />
 
-          <Route path="administrator" element={withAdminSuspense(<RoleBasedRoute adminOnly><AdministratorHubPage /></RoleBasedRoute>)} />
+          <Route path="administrator" element={<Navigate to="/admin/administrator/audit" replace />} />
           <Route path="administrator/audit" element={withAdminSuspense(<RoleBasedRoute adminOnly><AdministratorAuditPage /></RoleBasedRoute>)} />
           <Route path="administrator/roles" element={withAdminSuspense(<RoleBasedRoute adminOnly><Roles /></RoleBasedRoute>)} />
           <Route path="reservations" element={withAdminSuspense(<RoleBasedRoute requiredPermission="reservations:view"><AdminReservations /></RoleBasedRoute>)} />
@@ -187,28 +178,14 @@ function AppWithLayout() {
           <Route path="documents/product-requests/:id" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><ProductRequestReview /></RoleBasedRoute>)} />
           <Route path="documents/writeoff" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><WriteOffs /></RoleBasedRoute>)} />
           <Route path="documents/writeoff/new" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:manage"><WriteOffCreate /></RoleBasedRoute>)} />
-          <Route path="documents/realization" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><DocumentsRealization /></RoleBasedRoute>)} />
-          <Route path="company/client" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="clients:view"><Clients /></RoleBasedRoute>)} />
-          <Route path="company/client/edit/:id" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="clients:manage"><ClientForm /></RoleBasedRoute>)} />
-          <Route path="company/client/add" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="clients:manage"><ClientForm /></RoleBasedRoute>)} />
-          <Route path="company/user" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="staff:view"><Users /></RoleBasedRoute>)} />
+          <Route path="documents/realization" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><DocumentsRealization /></RoleBasedRoute>)} />          <Route path="company/user" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="staff:view"><Users /></RoleBasedRoute>)} />
           <Route path="company/user/edit/:id" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="staff:manage"><UserForm /></RoleBasedRoute>)} />
-          <Route path="company/user/add" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="staff:manage"><UserForm /></RoleBasedRoute>)} />
-          <Route path="company/partner" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="partners:view"><Partner /></RoleBasedRoute>)} />
-          <Route path="company/partner/edit/:id" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="partners:manage"><PartnerForm /></RoleBasedRoute>)} />
-          <Route path="company/partner/add" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="partners:manage"><PartnerForm /></RoleBasedRoute>)} />
-          <Route path="company/organization" element={withAdminSuspense(<RoleBasedRoute adminOnly><Organization /></RoleBasedRoute>)} />
+          <Route path="company/user/add" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="staff:manage"><UserForm /></RoleBasedRoute>)} />          <Route path="company/organization" element={withAdminSuspense(<RoleBasedRoute adminOnly><Organization /></RoleBasedRoute>)} />
           <Route path="storage/nomenclature" element={withAdminSuspense(<RoleBasedRoute requiredPermission="storage:view"><Storage /></RoleBasedRoute>)} />
           <Route path="storage/nomenclature/add/product" element={withAdminSuspense(<RoleBasedRoute requiredPermission="storage:manage"><AddStorageProduct /></RoleBasedRoute>)} />
-          <Route path="storage/product/:id" element={withAdminSuspense(<RoleBasedRoute requiredPermission="storage:view"><Product /></RoleBasedRoute>)} />
-          <Route path="deletion-requests" element={withAdminSuspense(<RoleBasedRoute requiredPermission="staff:manage"><DeletionRequestsPage /></RoleBasedRoute>)} />
-          <Route path="add-product" element={<Navigate to="/admin/storage/nomenclature/add/product" replace />} />
+          <Route path="storage/product/:id" element={withAdminSuspense(<RoleBasedRoute requiredPermission="storage:view"><Product /></RoleBasedRoute>)} />          <Route path="add-product" element={<Navigate to="/admin/storage/nomenclature/add/product" replace />} />
           <Route path="settings" element={withAdminSuspense(<RoleBasedRoute adminOnly><SettingsPage /></RoleBasedRoute>)} />
-          <Route path="finance" element={withAdminSuspense(<RoleBasedRoute requiredPermission="finance:view"><Finance /></RoleBasedRoute>)} />
-          <Route path="support" element={withAdminSuspense(<SupportPage />)} />
-          <Route path="support/create" element={withAdminSuspense(<CreateTicketForm />)} />
-          <Route path="support/ticket/:id" element={withAdminSuspense(<ChatPage />)} />
-          <Route path="*" element={withAdminSuspense(<AdminNotFound />)} />
+          <Route path="finance" element={withAdminSuspense(<RoleBasedRoute requiredPermission="finance:view"><Finance /></RoleBasedRoute>)} />          <Route path="*" element={withAdminSuspense(<AdminNotFound />)} />
         </Route>
 
 

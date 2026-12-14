@@ -196,6 +196,7 @@ class BookingUpdate(BaseModel):
 class BookingOut(BookingBase):
     booking_id: int
     is_read: bool
+    reservation_id: Optional[int] = None
     created_at: datetime
     bath: BathOut
 
@@ -270,8 +271,10 @@ class OrganizationDetailsUpdate(BaseModel):
 
 
 class OrganizationAccountBase(BaseModel):
-    bank_name: str
-    account_number: str
+    name: str = ""
+    kind: str = "cash"  # cash | card | qr | bank
+    bank_name: str = ""
+    account_number: str = ""
     is_active: bool = True
 
 
@@ -280,6 +283,8 @@ class OrganizationAccountCreate(OrganizationAccountBase):
 
 
 class OrganizationAccountUpdate(BaseModel):
+    name: Optional[str] = None
+    kind: Optional[str] = None
     bank_name: Optional[str] = None
     account_number: Optional[str] = None
     is_active: Optional[bool] = None
@@ -292,8 +297,17 @@ class OrganizationAccountOut(OrganizationAccountBase):
         from_attributes = True
 
 
+class ManualFinanceOperationCreate(BaseModel):
+    date: Optional[date] = None
+    operation_type: Literal["income", "expense"]
+    amount: float
+    category: str = ""
+    comment: Optional[str] = None
+    account_id: Optional[int] = None
+
+
 class FinanceOperationOut(BaseModel):
-    source: Literal["entrance", "realization"]
+    source: Literal["entrance", "realization", "manual"]
     operation_type: Literal["expense", "income"]
     id: int
     date: date
@@ -315,7 +329,7 @@ class FinanceSummaryOut(BaseModel):
 
 
 class FinanceOperationDetailOut(BaseModel):
-    source: Literal["entrance", "realization"]
+    source: Literal["entrance", "realization", "manual"]
     operation_type: Literal["expense", "income"]
     id: int
     date: date
@@ -399,47 +413,6 @@ class UserResponse(BaseModel):
 
     class Config:
         from_attributes = True
-
-# === Партнёры ===
-class PartnerBase(BaseModel):
-    supplier_name: str
-    person_name: str
-    partner_inn: str
-    partner_phone: str
-    partner_email: str
-
-class PartnerCreate(PartnerBase):
-    pass
-
-class PartnerUpdate(PartnerBase):
-    pass
-
-class PartnerResponse(PartnerBase):
-    partner_id: int
-
-    class Config:
-        from_attributes = True
-
-
-# === Клиенты ===
-class ClientBase(BaseModel):
-    full_name: str
-    phone: Optional[str] = None
-    email: Optional[str] = None
-    birth_date: Optional[date] = None
-
-class ClientCreate(ClientBase):
-    pass
-
-class ClientUpdate(ClientBase):
-    pass
-
-class ClientResponse(ClientBase):
-    client_id: int
-
-    class Config:
-        from_attributes = True
-
 
 # === Сотрудники и роли ===
 class StaffBase(BaseModel):
@@ -609,7 +582,6 @@ class EntranceDocumentItemRead(EntranceDocumentItemBase):
 
 class EntranceDocumentBase(BaseModel):
     date: date
-    supplier_id: Optional[int] = None
     responsible_name: str
     supplier_number: Optional[str] = None
     comment: Optional[str] = None
@@ -635,7 +607,6 @@ class EntranceReceiveCreate(BaseModel):
 
 class EntranceDocumentRead(EntranceDocumentBase):
     id: int
-    supplier: Optional[PartnerResponse] = None
     items: List[EntranceDocumentItemRead] = []
     created_by_user_id: Optional[int] = None
     created_by: Optional[UserBrief] = None
@@ -665,12 +636,14 @@ class WriteOffDocumentItemRead(WriteOffDocumentItemBase):
 
 class WriteOffDocumentCreate(BaseModel):
     date: Optional[date] = None
+    reason: str = "other"
     comment: Optional[str] = None
     items: List[WriteOffDocumentItemCreate]
 
 class WriteOffDocumentRead(BaseModel):
     id: int
     date: date
+    reason: str = "other"
     comment: Optional[str] = None
     status: str = "posted"
     reverses_id: Optional[int] = None
@@ -1020,79 +993,6 @@ class RealizationDocumentRead(RealizationDocumentBase):
     created_by_user_id: Optional[int] = None
     created_by: Optional[UserBrief] = None
     items: List[RealizationDocumentItemRead] = []
-    
-    class Config:
-        from_attributes = True
-
-
-# === Чат поддержки ===
-class SupportTicketCreate(BaseModel):
-    title: str
-    description: str
-
-
-class SupportTicketUpdate(BaseModel):
-    status: str  # pending/closed
-
-
-class SupportTicketAttachmentResponse(BaseModel):
-    id: int
-    ticket_id: int
-    file_path: str
-    created_at: datetime
-    
-    class Config:
-        from_attributes = True
-
-
-class SupportMessageCreate(BaseModel):
-    message: str
-
-
-class SupportMessageResponse(BaseModel):
-    id: int
-    ticket_id: int
-    user_id: int
-    message: str
-    is_from_admin: bool
-    created_at: datetime
-    user_full_name: str
-    
-    class Config:
-        from_attributes = True
-
-
-class SupportTicketResponse(BaseModel):
-    id: int
-    user_id: int
-    title: str
-    description: str
-    status: str
-    created_at: datetime
-    updated_at: datetime
-    closed_at: Optional[datetime] = None
-    user_full_name: str
-    user_email: str
-    user_phone: str
-    messages: List[SupportMessageResponse] = []
-    attachments: List[SupportTicketAttachmentResponse] = []
-    admin_has_replied: bool = False
-    
-    class Config:
-        from_attributes = True
-
-
-class SupportTicketListItem(BaseModel):
-    id: int
-    user_id: int
-    title: str
-    status: str
-    created_at: datetime
-    updated_at: datetime
-    user_full_name: str
-    user_email: str
-    message_count: int = 0
-    last_message_at: Optional[datetime] = None
     
     class Config:
         from_attributes = True

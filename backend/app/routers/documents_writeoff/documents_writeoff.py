@@ -58,10 +58,14 @@ def _validate_items(db: Session, items):
     return product_map
 
 
+ALLOWED_REASONS = {"damage", "bath_needs", "staff", "other"}
+
+
 def _create_writeoff_document(
     db: Session,
     *,
     date_value: dt_date,
+    reason: str = "other",
     comment: Optional[str],
     items,
     created_by_user_id: Optional[int],
@@ -70,8 +74,12 @@ def _create_writeoff_document(
 ) -> WriteOffDocument:
     product_map = _validate_items(db, items)
 
+    if reason not in ALLOWED_REASONS:
+        raise HTTPException(status_code=400, detail="Недопустимая причина списания")
+
     db_doc = WriteOffDocument(
         date=date_value,
+        reason=reason,
         comment=comment,
         status="posted",
         created_by_user_id=created_by_user_id,
@@ -126,6 +134,7 @@ def create_document(
     return _create_writeoff_document(
         db,
         date_value=payload.date or dt_date.today(),
+        reason=payload.reason or "other",
         comment=payload.comment,
         items=payload.items,
         created_by_user_id=current_user.user_id,
@@ -165,6 +174,7 @@ def storno_document(
     storno_doc = _create_writeoff_document(
         db,
         date_value=dt_date.today(),
+        reason=original.reason or "other",
         comment=f"Сторно списания #{original.id}",
         items=mirror_items,
         created_by_user_id=current_user.user_id,

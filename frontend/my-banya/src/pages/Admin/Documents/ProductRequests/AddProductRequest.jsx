@@ -134,6 +134,42 @@ function AddProductRequest() {
     if (isError) navigate('/admin/documents/product-requests');
   }, [isError, navigate]);
 
+  const lowStockProducts = useMemo(
+    () =>
+      (products || []).filter(
+        (p) =>
+          p.is_countable &&
+          Number(p.min_stock) > 0 &&
+          Number(p.total_quantity) <= Number(p.min_stock) &&
+          !items.some((item) => item.productId === p.id)
+      ),
+    [products, items]
+  );
+
+  const handleAddLowStock = () => {
+    if (!lowStockProducts.length) {
+      toast.error('Нет заканчивающихся товаров');
+      return;
+    }
+    lowStockProducts.forEach((product) => {
+      const target = Number(product.min_stock) * 2;
+      const qty = Math.max(Math.ceil(target - Number(product.total_quantity || 0)), 1);
+      dispatch(
+        addItem({
+          id: Date.now() + Math.random(),
+          productId: product.id,
+          name: product.name,
+          quantity: String(qty),
+          purchasePrice: product.last_purchase_price ? String(product.last_purchase_price) : '',
+          lastPurchasePrice: product.last_purchase_price || null,
+          unitId: product.unit_id || null,
+          unitName: units.find((u) => u.id === product.unit_id)?.name || 'шт.',
+        })
+      );
+    });
+    toast.success(`Добавлено позиций: ${lowStockProducts.length}`);
+  };
+
   const handleSelectProduct = (product) => {
     if (items.some((item) => item.productId === product.id)) {
       toast.error('Товар уже добавлен в заявку');
@@ -257,13 +293,24 @@ function AddProductRequest() {
           <div>
             <div className="flex justify-between items-center mb-2">
               <h2 className="text-lg font-semibold">Позиции</h2>
-              <button
-                type="button"
-                onClick={() => setIsProductModalOpen(true)}
-                className="text-sm text-green-700 hover:text-green-900 font-medium"
-              >
-                + Из каталога
-              </button>
+              <div className="flex items-center gap-3">
+                {!isEditing && lowStockProducts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleAddLowStock}
+                    className="text-sm text-orange-600 hover:text-orange-800 font-medium"
+                  >
+                    + Заканчивающиеся ({lowStockProducts.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsProductModalOpen(true)}
+                  className="text-sm text-green-700 hover:text-green-900 font-medium"
+                >
+                  + Из каталога
+                </button>
+              </div>
             </div>
 
             <div className="relative mb-3" ref={productSearchRef}>

@@ -5,7 +5,7 @@ import { formatYmdToRu } from '../../utils/dateLocal';
 export const apiSlice = createApi({
   reducerPath: 'api',
   baseQuery,
-  tagTypes: ['Baths', 'Partners', 'Clients', 'Users', 'Roles', 'Reservations', 'Bookings', 'ReservationStatus', 'Permissions', 'Promotions', 'AuditLogs', 'Organization', 'Finance', 'Dashboard'],
+  tagTypes: ['Baths', 'Users', 'Roles', 'Reservations', 'Bookings', 'ReservationStatus', 'Permissions', 'Promotions', 'AuditLogs', 'Organization', 'Finance', 'Dashboard'],
 
   endpoints: (builder) => ({
     // ========================
@@ -151,6 +151,24 @@ export const apiSlice = createApi({
       ],
     }),
 
+    linkBookingToReservation: builder.mutation({
+      query: ({ bookingId, reservationId }) => ({
+        url: `/bookings/${bookingId}/link-reservation`,
+        method: 'PUT',
+        body: { reservation_id: reservationId },
+      }),
+      invalidatesTags: [
+        { type: 'Bookings', id: 'LIST' },
+        { type: 'Dashboard', id: 'statistics' },
+        { type: 'Dashboard', id: 'workspace' },
+      ],
+    }),
+
+    getWorkspace: builder.query({
+      query: () => '/dashboard/workspace',
+      providesTags: [{ type: 'Dashboard', id: 'workspace' }],
+    }),
+
     createBooking: builder.mutation({
       query: (bookingData) => ({
         url: '/bookings/',
@@ -187,82 +205,6 @@ export const apiSlice = createApi({
         body,
       }),
       invalidatesTags: [{ type: 'Organization', id: 'SINGLE' }],
-    }),
-
-    // ========================
-    // 👥 ПАРТНЁРЫ
-    // ========================
-    getPartners: builder.query({
-      query: () => '/admin/company/partner/',
-      providesTags: [{ type: 'Partners', id: 'LIST' }],
-    }),
-    getPartnerById: builder.query({
-      query: (id) => `/admin/company/partner/${id}`,
-      providesTags: (result, error, id) => [{ type: 'Partners', id }],
-    }),
-    createPartner: builder.mutation({
-      query: (partnerData) => ({
-        url: '/admin/company/partner/',
-        method: 'POST',
-        body: partnerData,
-      }),
-      invalidatesTags: [{ type: 'Partners', id: 'LIST' }],
-    }),
-    updatePartner: builder.mutation({
-      query: ({ id, ...partnerData }) => ({
-        url: `/admin/company/partner/${id}`,
-        method: 'PUT',
-        body: partnerData,
-      }),
-      invalidatesTags: (result, error, { id }) => [
-        { type: 'Partners', id: 'LIST' },
-        { type: 'Partners', id },
-      ],
-    }),
-    deletePartner: builder.mutation({
-      query: (id) => ({
-        url: `/admin/company/partner/${id}`,
-        method: 'DELETE',
-      }),
-      invalidatesTags: [{ type: 'Partners', id: 'LIST' }],
-    }),
-
-    // ========================
-    // 👥 КЛИЕНТЫ
-    // ========================
-    getClients: builder.query({
-      query: () => '/admin/company/client/',
-      providesTags: [{ type: 'Clients', id: 'LIST' }],
-    }),
-    getClientsById: builder.query({
-      query: (id) => `/admin/company/client/${id}`,
-      providesTags: (result, error, id) => [{ type: 'Clients', id }],
-    }),
-    createClients: builder.mutation({
-      query: (clientsData) => ({
-        url: '/admin/company/client/',
-        method: 'POST',
-        body: clientsData,
-      }),
-      invalidatesTags: [{ type: 'Clients', id: 'LIST' }],
-    }),
-    updateClients: builder.mutation({
-      query: ({ id, ...partnerData }) => ({
-        url: `/admin/company/client/${id}`,
-        method: 'PUT',
-        body: partnerData,
-      }),
-      invalidatesTags: (result, error, { id }) => [
-        { type: 'Clients', id: 'LIST' },
-        { type: 'Clients', id },
-      ],
-    }),
-    deleteClients: builder.mutation({
-      query: (id) => ({
-        url: `/admin/company/client/${id}`,
-        method: 'DELETE',
-      }),
-      invalidatesTags: [{ type: 'Clients', id: 'LIST' }],
     }),
 
     // ========================
@@ -444,6 +386,36 @@ export const apiSlice = createApi({
       providesTags: [{ type: 'Finance', id: 'SUMMARY' }],
     }),
 
+    getFinanceAccountBalances: builder.query({
+      query: () => '/finance/accounts/balances',
+      providesTags: [{ type: 'Finance', id: 'BALANCES' }],
+    }),
+
+    createManualFinanceOperation: builder.mutation({
+      query: (body) => ({
+        url: '/admin/finance/manual',
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: [
+        { type: 'Finance', id: 'OPERATIONS' },
+        { type: 'Finance', id: 'SUMMARY' },
+        { type: 'Finance', id: 'BALANCES' },
+      ],
+    }),
+
+    deleteManualFinanceOperation: builder.mutation({
+      query: (id) => ({
+        url: `/admin/finance/manual/${id}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: [
+        { type: 'Finance', id: 'OPERATIONS' },
+        { type: 'Finance', id: 'SUMMARY' },
+        { type: 'Finance', id: 'BALANCES' },
+      ],
+    }),
+
     getFinanceOperationDetail: builder.query({
       query: ({ source, id }) => `/finance/operation/${source}/${id}`,
       providesTags: (result, error, arg) => [{ type: 'Finance', id: `DETAIL-${arg?.source}-${arg?.id}` }],
@@ -467,6 +439,8 @@ export const {
   useDeleteBathPhotoMutation,
 
   useGetBookingsQuery,
+  useLinkBookingToReservationMutation,
+  useGetWorkspaceQuery,
   useMarkBookingAsReadMutation,
   useCreateBookingMutation,
   useGetBookingAvailabilityQuery,
@@ -475,17 +449,7 @@ export const {
   useAdminGetOrganizationQuery,
   useAdminUpdateOrganizationMutation,
 
-  useGetPartnersQuery,
-  useGetPartnerByIdQuery,
-  useCreatePartnerMutation,
-  useUpdatePartnerMutation,
-  useDeletePartnerMutation,
 
-  useGetClientsQuery,
-  useGetClientsByIdQuery,
-  useCreateClientsMutation,
-  useUpdateClientsMutation,
-  useDeleteClientsMutation,
 
   useGetUsersQuery,
   useGetUserByIdQuery,
@@ -500,6 +464,9 @@ export const {
 
   useGetAuditLogsQuery,
   useGetFinanceAccountsQuery,
+  useGetFinanceAccountBalancesQuery,
+  useCreateManualFinanceOperationMutation,
+  useDeleteManualFinanceOperationMutation,
   useCreateFinanceAccountMutation,
   useUpdateFinanceAccountMutation,
   useDeleteFinanceAccountMutation,

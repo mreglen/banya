@@ -57,9 +57,11 @@ class Booking(Base):
     email = Column(String(100), nullable=True)
     notes = Column(Text, nullable=True)
     is_read = Column(Boolean, default=False)
+    reservation_id = Column(Integer, ForeignKey("reservations.reservation_id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     bath = relationship("Bath", back_populates="bookings")
+    reservation = relationship("Reservation")
 
 
 
@@ -102,33 +104,6 @@ class Reservation(Base):
     status_rel = relationship("ReservationStatus", back_populates="reservations")
     income_account = relationship("OrganizationAccount")
     reservation_products = relationship("ReservationProduct", back_populates="reservation", cascade="all, delete-orphan")
-
-
-# === Компания: Партнёры ===
-class Partner(Base):
-    __tablename__ = "partners"
-
-    partner_id = Column(Integer, primary_key=True, index=True)
-    supplier_name = Column(String(100), nullable=False)
-    person_name = Column(String(100), nullable=False)
-    partner_inn = Column(String(12), nullable=False)
-    partner_phone = Column(String(20), nullable=False)
-    partner_email = Column(String(100), nullable=False)
-
-
-# === Компания: Клиенты ===
-class Client(Base):
-    __tablename__ = "clients"
-
-    client_id = Column(Integer, primary_key=True, index=True)
-    full_name = Column(String(100), nullable=False)
-    phone = Column(String(20), nullable=True)
-    email = Column(String(100), nullable=True)
-    birth_date = Column(Date, nullable=True)
-
-
-
-
 
 
 # === Склад: Категории и товары ===
@@ -185,7 +160,6 @@ class EntranceDocument(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     date = Column(Date, nullable=False, default=date.today)
-    supplier_id = Column(Integer, ForeignKey("partners.partner_id"), nullable=True)
     responsible_name = Column(String, nullable=False)
     supplier_number = Column(String, nullable=True)
     comment = Column(Text, nullable=True)
@@ -199,7 +173,6 @@ class EntranceDocument(Base):
     created_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    supplier = relationship("Partner", backref="entrance_documents")
     account = relationship("OrganizationAccount")
     created_by = relationship("User", foreign_keys=[created_by_user_id])
     items = relationship("EntranceDocumentItem", back_populates="document", cascade="all, delete-orphan")
@@ -230,6 +203,7 @@ class WriteOffDocument(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     date = Column(Date, nullable=False, default=date.today)
+    reason = Column(String(50), nullable=False, default="other")  # damage | bath_needs | staff | other
     comment = Column(Text, nullable=True)
     status = Column(String(20), nullable=False, default="posted")  # posted | reversed
     created_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
@@ -430,11 +404,14 @@ class OrganizationDetails(Base):
 
 
 class OrganizationAccount(Base):
+    """Касса/счёт организации: наличные, карта, QR или расчётный счёт."""
     __tablename__ = "organization_accounts"
 
     id = Column(Integer, primary_key=True, index=True)
-    bank_name = Column(Text, nullable=False)
-    account_number = Column(Text, nullable=False)
+    name = Column(String(100), nullable=False, default="")
+    kind = Column(String(20), nullable=False, default="cash")  # cash | card | qr | bank
+    bank_name = Column(Text, nullable=False, default="")
+    account_number = Column(Text, nullable=False, default="")
     is_active = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -541,6 +518,24 @@ class AuditLog(Base):
     user = relationship("User")
 
 
+# === Ручные финансовые операции (инкассация, прочие расходы) ===
+class ManualFinanceOperation(Base):
+    __tablename__ = "manual_finance_operations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    date = Column(Date, nullable=False, default=date.today)
+    operation_type = Column(String(10), nullable=False)  # income | expense
+    amount = Column(Float, nullable=False)
+    category = Column(String(100), nullable=False, default="")  # инкассация, коммуналка, зарплата...
+    comment = Column(Text, nullable=True)
+    account_id = Column(Integer, ForeignKey("organization_accounts.id"), nullable=True)
+    created_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    account = relationship("OrganizationAccount")
+    created_by = relationship("User", foreign_keys=[created_by_user_id])
+
+
 # === Документы реализации ===
 class RealizationDocument(Base):
     __tablename__ = "realization_documents"
@@ -573,46 +568,3 @@ class RealizationDocumentItem(Base):
 
     document = relationship("RealizationDocument", back_populates="items")
     product = relationship("Product")
-
-
-# === Чат поддержки ===
-class SupportTicket(Base):
-    __tablename__ = "support_tickets"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
-    title = Column(String(200), nullable=False)  # Заголовок вопроса
-    description = Column(Text, nullable=False)  # Описание проблемы
-    status = Column(String(20), default="pending")  # pending/closed
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-    closed_at = Column(DateTime(timezone=True), nullable=True)
-    
-    user = relationship("User")
-    messages = relationship("SupportMessage", back_populates="ticket", cascade="all, delete-orphan")
-    attachments = relationship("SupportTicketAttachment", back_populates="ticket", cascade="all, delete-orphan")
-
-
-class SupportMessage(Base):
-    __tablename__ = "support_messages"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    ticket_id = Column(Integer, ForeignKey("support_tickets.id", ondelete="CASCADE"), nullable=False)
-    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=False)
-    message = Column(Text, nullable=False)
-    is_from_admin = Column(Boolean, default=False)  # Кто отправил
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    
-    ticket = relationship("SupportTicket", back_populates="messages")
-    user = relationship("User")
-
-
-class SupportTicketAttachment(Base):
-    __tablename__ = "support_ticket_attachments"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    ticket_id = Column(Integer, ForeignKey("support_tickets.id", ondelete="CASCADE"), nullable=False)
-    file_path = Column(String(500), nullable=False)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    
-    ticket = relationship("SupportTicket", back_populates="attachments")

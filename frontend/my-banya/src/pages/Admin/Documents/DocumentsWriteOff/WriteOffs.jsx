@@ -38,6 +38,13 @@ function WriteOffs() {
     }
   };
 
+  const REASON_LABELS = {
+    damage: 'Порча / брак',
+    bath_needs: 'Нужды бани',
+    staff: 'Персонал',
+    other: 'Другое',
+  };
+
   const sortedDocs = useMemo(
     () => [...documents].sort((a, b) => b.id - a.id),
     [documents]
@@ -143,7 +150,7 @@ function WriteOffs() {
                           </td>
                           <td className="px-4 py-3">{statusBadge(doc)}</td>
                           <td className="px-4 py-3 text-sm text-gray-700">{doc.items?.length || 0}</td>
-                          <td className="px-4 py-3 text-sm text-gray-700 max-w-[200px] truncate">{doc.comment || '—'}</td>
+                          <td className="px-4 py-3 text-sm text-gray-700 max-w-[200px] truncate">{doc.comment || REASON_LABELS[doc.reason] || '—'}</td>
                           <td className="px-4 py-3 text-sm text-gray-900">{doc.created_by?.full_name || '—'}</td>
                           <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                             {canManage && !doc.reversed_by_id && !doc.reverses_id && (
@@ -176,9 +183,10 @@ function WriteOffs() {
                                     <span className="shrink-0">{item.quantity}</span>
                                   </button>
                                 ))}
-                                {doc.comment && (
-                                  <div className="text-gray-500 pt-1">Причина: {doc.comment}</div>
-                                )}
+                                <div className="text-gray-500 pt-1">
+                                  Причина: {REASON_LABELS[doc.reason] || 'Другое'}
+                                  {doc.comment ? ` — ${doc.comment}` : ''}
+                                </div>
                               </div>
                             </td>
                           </tr>

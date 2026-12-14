@@ -2,12 +2,15 @@ import { useMemo, useState } from 'react';
 import {
   useGetFinanceOperationsQuery,
   useGetFinanceSummaryQuery,
+  useGetFinanceAccountBalancesQuery,
+  useGetFinanceAccountsQuery,
 } from '../../../redux/slices/apiSlice';
 import OperationDetailsModal from './OperationDetailsModal';
+import AccountsModal from './AccountsModal';
+import ManualOperationModal from './ManualOperationModal';
 import {
   formatFinanceCurrency,
   getOperationListTitle,
-  getOperationMeta,
   getOperationSubtitle,
 } from './financeHelpers';
 
@@ -16,14 +19,22 @@ const initialFilters = {
   period: 'month',
   date_from: '',
   date_to: '',
+  account_id: '',
   skip: 0,
   limit: 50,
+};
+
+const KIND_LABELS = {
+  cash: 'Наличные',
+  card: 'Карта',
+  qr: 'QR',
+  bank: 'Счёт',
+  none: '—',
 };
 
 function Finance() {
   const [filters, setFilters] = useState(initialFilters);
   const [selectedOperation, setSelectedOperation] = useState(null);
-  const [showHelp, setShowHelp] = useState(true);
 
   const queryParams = useMemo(() => {
     const params = {
@@ -32,6 +43,7 @@ function Finance() {
       skip: filters.skip,
       limit: filters.limit,
     };
+    if (filters.account_id) params.account_id = filters.account_id;
 
     if (filters.period === 'custom') {
       params.date_from = filters.date_from || undefined;
@@ -42,6 +54,10 @@ function Finance() {
 
   const { data: operationsData, isLoading: operationsLoading } = useGetFinanceOperationsQuery(queryParams);
   const { data: summary, isLoading: summaryLoading } = useGetFinanceSummaryQuery(queryParams);
+  const { data: balances = [] } = useGetFinanceAccountBalancesQuery();
+  const { data: accounts = [] } = useGetFinanceAccountsQuery({ active_only: true });
+  const [showAccounts, setShowAccounts] = useState(false);
+  const [showManualOp, setShowManualOp] = useState(false);
 
   const operations = operationsData?.items || [];
   const total = operationsData?.total || 0;
@@ -50,77 +66,88 @@ function Finance() {
     setFilters((prev) => ({ ...prev, [key]: value, skip: 0 }));
   };
 
-  const periodLabel =
-    filters.period === 'month'
-      ? 'текущий месяц'
-      : filters.period === 'all'
-        ? 'всё время'
-        : 'выбранный период';
-
   return (
     <div className="space-y-4">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-gray-900">Финансы</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Движение денег по документам: закрытые брони и закупки товара
-        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAccounts(true)}
+            className="rounded-lg px-3 py-2 text-sm text-gray-600 ring-1 ring-gray-300 transition hover:bg-gray-50"
+          >
+            Кассы
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowManualOp(true)}
+            className="rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-green-700"
+          >
+            + Операция
+          </button>
+        </div>
       </div>
 
-      {showHelp && (
-        <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-2">
-              <p className="font-semibold">Откуда берутся суммы</p>
-              <ul className="list-disc space-y-1 pl-5 text-blue-900">
-                <li>
-                  <strong className="text-green-700">Приход (+)</strong> — когда бронь переводят в статус{' '}
-                  <strong>«закрыт»</strong> (полная сумма брони)
-                </li>
-                <li>
-                  <strong className="text-red-700">Расход (−)</strong> — документ{' '}
-                  <strong>поступления</strong> товара на склад (оплата поставщику)
-                </li>
-                <li>
-                  <strong className="text-red-700">Расход (−)</strong> — если закрытую бронь снова открывают
-                  (сторно)
-                </li>
-              </ul>
-              <p className="text-xs text-blue-800 pt-1">
-                Предоплата и брони со статусом «в ожидании» / «в работе» здесь не учитываются — только
-                факт закрытия и закупки.
-              </p>
-            </div>
+      {balances.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {balances.map((acc) => (
             <button
+              key={acc.id ?? 'none'}
               type="button"
-              onClick={() => setShowHelp(false)}
-              className="shrink-0 text-blue-700 hover:text-blue-900 text-lg leading-none"
-              aria-label="Скрыть подсказку"
+              onClick={() =>
+                handleFilterChange('account_id', filters.account_id === String(acc.id) ? '' : String(acc.id ?? ''))
+              }
+              className={`rounded-xl px-3 py-2 text-left ring-1 transition ${
+                filters.account_id === String(acc.id)
+                  ? 'bg-green-50 ring-green-300'
+                  : 'bg-white ring-gray-200 hover:ring-gray-300'
+              }`}
             >
-              ×
+              <span className="block text-xs text-gray-500">
+                {acc.name}
+                {KIND_LABELS[acc.kind] ? ` · ${KIND_LABELS[acc.kind]}` : ''}
+              </span>
+              <span className={`block text-base font-bold ${acc.balance >= 0 ? 'text-gray-900' : 'text-red-600'}`}>
+                {formatFinanceCurrency(acc.balance)}
+              </span>
             </button>
-          </div>
+          ))}
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-100 md:grid-cols-4">
+      <div className="flex flex-wrap items-center gap-2">
         <select
           value={filters.operation_type}
           onChange={(e) => handleFilterChange('operation_type', e.target.value)}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
         >
-          <option value="all">Тип: все операции</option>
-          <option value="income">Только приходы (брони)</option>
-          <option value="expense">Только расходы (закупки и сторно)</option>
+          <option value="all">Все операции</option>
+          <option value="income">Приходы</option>
+          <option value="expense">Расходы</option>
         </select>
         <select
           value={filters.period}
           onChange={(e) => handleFilterChange('period', e.target.value)}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
         >
-          <option value="month">Период: текущий месяц</option>
-          <option value="all">Период: за всё время</option>
-          <option value="custom">Период: произвольный</option>
+          <option value="month">Текущий месяц</option>
+          <option value="all">За всё время</option>
+          <option value="custom">Произвольный период</option>
         </select>
+        {accounts.length > 0 && (
+          <select
+            value={filters.account_id}
+            onChange={(e) => handleFilterChange('account_id', e.target.value)}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-green-500 focus:outline-none"
+          >
+            <option value="">Все кассы</option>
+            {accounts.map((acc) => (
+              <option key={acc.id} value={acc.id}>
+                {acc.name || acc.bank_name || `Касса #${acc.id}`}
+              </option>
+            ))}
+          </select>
+        )}
         {filters.period === 'custom' ? (
           <>
             <input
@@ -140,35 +167,30 @@ function Finance() {
           <button
             type="button"
             onClick={() => setFilters(initialFilters)}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 transition hover:bg-gray-100"
+            className="rounded-lg px-3 py-2 text-sm text-gray-500 transition hover:bg-gray-100"
           >
-            Сбросить фильтры
+            Сбросить
           </button>
         )}
       </div>
 
-      <p className="text-xs text-gray-500">Сводка за: {periodLabel}</p>
-
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
+      <div className="grid grid-cols-3 gap-3">
+        <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
           <p className="text-sm text-gray-500">Приходы</p>
-          <p className="mt-0.5 text-xs text-gray-400">закрытые брони</p>
-          <p className="mt-1 text-2xl font-bold text-green-600">
+          <p className="mt-1 text-xl font-bold text-green-600">
             {summaryLoading ? '...' : formatFinanceCurrency(summary?.income)}
           </p>
         </div>
-        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
+        <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
           <p className="text-sm text-gray-500">Расходы</p>
-          <p className="mt-0.5 text-xs text-gray-400">закупки + сторно броней</p>
-          <p className="mt-1 text-2xl font-bold text-red-600">
+          <p className="mt-1 text-xl font-bold text-red-600">
             {summaryLoading ? '...' : formatFinanceCurrency(summary?.expense)}
           </p>
         </div>
-        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
+        <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
           <p className="text-sm text-gray-500">Итог</p>
-          <p className="mt-0.5 text-xs text-gray-400">приходы минус расходы</p>
           <p
-            className={`mt-1 text-2xl font-bold ${
+            className={`mt-1 text-xl font-bold ${
               (summary?.result || 0) >= 0 ? 'text-gray-900' : 'text-red-600'
             }`}
           >
@@ -177,73 +199,55 @@ function Finance() {
         </div>
       </div>
 
-      <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-bold text-gray-900">История операций</h2>
-          <p className="text-sm text-gray-500">Показано: {operations.length} из {total}</p>
+      <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-gray-900">Операции</h2>
+          <p className="text-sm text-gray-400">{operations.length} из {total}</p>
         </div>
 
         {operationsLoading ? (
           <p className="text-gray-600">Загрузка операций...</p>
         ) : !operations.length ? (
-          <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 p-6 text-center text-sm text-gray-600">
-            <p className="font-medium text-gray-800">Операций за выбранный период нет</p>
-            <p className="mt-2">
-              Приход появится после закрытия брони. Расход — после оформления поступления товара в разделе{' '}
-              <strong>Документы → Поступление</strong>.
-            </p>
-            <p className="mt-2 text-xs text-gray-500">
-              Попробуйте период «за всё время» или фильтр «все операции».
-            </p>
-          </div>
+          <p className="rounded-lg bg-gray-50 p-6 text-center text-sm text-gray-500">
+            Операций за выбранный период нет
+          </p>
         ) : (
-          <div className="space-y-2">
+          <div className="divide-y divide-gray-100">
             {operations.map((operation) => {
-              const meta = getOperationMeta(operation);
               const isIncome = operation.operation_type === 'income';
               return (
                 <button
                   key={`${operation.source}-${operation.id}`}
                   type="button"
                   onClick={() => setSelectedOperation(operation)}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-200 p-3 text-left transition hover:bg-gray-50"
+                  className="flex w-full items-center justify-between gap-3 py-3 text-left transition hover:bg-gray-50"
                 >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <div
-                      className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
                         isIncome ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
                       }`}
                     >
                       {isIncome ? '+' : '−'}
-                    </div>
+                    </span>
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${meta.badgeClass}`}
-                        >
-                          {meta.category}
-                        </span>
-                        <span
-                          className={`text-[11px] font-medium ${isIncome ? 'text-green-700' : 'text-red-700'}`}
-                        >
-                          {isIncome ? 'Приход' : 'Расход'}
-                        </span>
-                      </div>
-                      <p className="mt-1 font-semibold text-gray-900 truncate">
+                      <p className="truncate font-medium text-gray-900">
                         {getOperationListTitle(operation)}
                       </p>
-                      <p className="text-sm text-gray-500 truncate">{getOperationSubtitle(operation)}</p>
-                      <p className="mt-0.5 text-xs text-gray-400">
-                        {new Date(operation.date).toLocaleDateString('ru-RU')}
+                      <p className="truncate text-sm text-gray-500">
+                        {getOperationSubtitle(operation)}
                       </p>
                     </div>
                   </div>
-                  <p
-                    className={`shrink-0 text-lg font-bold ${isIncome ? 'text-green-600' : 'text-red-600'}`}
-                  >
-                    {isIncome ? '+' : '−'}
-                    {formatFinanceCurrency(operation.amount)}
-                  </p>
+                  <div className="shrink-0 text-right">
+                    <p className={`font-bold ${isIncome ? 'text-green-600' : 'text-red-600'}`}>
+                      {isIncome ? '+' : '−'}
+                      {formatFinanceCurrency(operation.amount)}
+                    </p>
+                    <p className="text-xs text-gray-400">
+                      {new Date(operation.date).toLocaleDateString('ru-RU')}
+                    </p>
+                  </div>
                 </button>
               );
             })}
@@ -255,6 +259,13 @@ function Finance() {
         <OperationDetailsModal
           operation={selectedOperation}
           onClose={() => setSelectedOperation(null)}
+        />
+      )}
+      {showAccounts && <AccountsModal onClose={() => setShowAccounts(false)} />}
+      {showManualOp && (
+        <ManualOperationModal
+          onClose={() => setShowManualOp(false)}
+          defaultAccountId={filters.account_id}
         />
       )}
     </div>

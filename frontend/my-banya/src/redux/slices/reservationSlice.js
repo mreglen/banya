@@ -37,6 +37,18 @@ export const reservationApiSlice = createApi({
             },
             providesTags: (result, error, arg) => [{ type: 'Reservations', id: arg.date }],
         }),
+        getReservationsRange: builder.query({
+            query: ({ dateFrom, dateTo, bathId }) => {
+                const params = new URLSearchParams();
+                if (dateFrom) params.append('date_from', dateFrom);
+                if (dateTo) params.append('date_to', dateTo);
+                if (bathId !== undefined && bathId !== null) {
+                    params.append('bath_id', bathId);
+                }
+                return `/admin/reservations/?${params.toString()}`;
+            },
+            providesTags: [{ type: 'Reservations', id: 'RANGE' }],
+        }),
         createReservation: builder.mutation({
             query: (body) => ({
                 url: '/admin/reservations/',
@@ -85,6 +97,7 @@ export const reservationApiSlice = createApi({
 
 export const {
     useGetReservationsByDateQuery,
+    useGetReservationsRangeQuery,
     useCreateReservationMutation,
     useUpdateReservationMutation,
     useDeleteReservationMutation,

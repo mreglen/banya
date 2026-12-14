@@ -118,7 +118,7 @@ def get_operations(
     operations = []
 
     if operation_type in ("all", "expense"):
-        query = db.query(models.EntranceDocument).options(joinedload(models.EntranceDocument.supplier))
+        query = db.query(models.EntranceDocument)
         query = query.filter(models.EntranceDocument.status == "posted")
         if period_start:
             query = query.filter(models.EntranceDocument.date >= period_start)
@@ -134,7 +134,7 @@ def get_operations(
                     id=row.id,
                     date=row.date,
                     amount=float(row.total_amount or 0),
-                    title=row.supplier.supplier_name if row.supplier else "Поступление",
+                    title="Поступление товара",
                     subtitle=row.comment,
                     account_id=row.account_id,
                 )
@@ -161,6 +161,30 @@ def get_operations(
                     account_id=row.account_id,
                 )
             )
+
+    # Ручные операции (инкассация, прочие расходы/приходы)
+    manual_query = db.query(models.ManualFinanceOperation)
+    if operation_type != "all":
+        manual_query = manual_query.filter(models.ManualFinanceOperation.operation_type == operation_type)
+    if period_start:
+        manual_query = manual_query.filter(models.ManualFinanceOperation.date >= period_start)
+    if period_end:
+        manual_query = manual_query.filter(models.ManualFinanceOperation.date <= period_end)
+    if account_id is not None:
+        manual_query = manual_query.filter(models.ManualFinanceOperation.account_id == account_id)
+    for row in manual_query.all():
+        operations.append(
+            schemas.FinanceOperationOut(
+                source="manual",
+                operation_type=row.operation_type,
+                id=row.id,
+                date=row.date,
+                amount=float(row.amount or 0),
+                title=row.category or ("Приход" if row.operation_type == "income" else "Расход"),
+                subtitle=row.comment,
+                account_id=row.account_id,
+            )
+        )
 
     if operation_type in ("all", "income"):
         query = db.query(models.RealizationDocument).options(joinedload(models.RealizationDocument.bath))
@@ -218,10 +242,29 @@ def get_summary(
         income_query = income_query.filter(models.RealizationDocument.account_id == account_id)
         realization_expense_query = realization_expense_query.filter(models.RealizationDocument.account_id == account_id)
 
+    manual_income_query = db.query(models.ManualFinanceOperation).filter(
+        models.ManualFinanceOperation.operation_type == "income"
+    )
+    manual_expense_query = db.query(models.ManualFinanceOperation).filter(
+        models.ManualFinanceOperation.operation_type == "expense"
+    )
+    if period_start:
+        manual_income_query = manual_income_query.filter(models.ManualFinanceOperation.date >= period_start)
+        manual_expense_query = manual_expense_query.filter(models.ManualFinanceOperation.date >= period_start)
+    if period_end:
+        manual_income_query = manual_income_query.filter(models.ManualFinanceOperation.date <= period_end)
+        manual_expense_query = manual_expense_query.filter(models.ManualFinanceOperation.date <= period_end)
+    if account_id is not None:
+        manual_income_query = manual_income_query.filter(models.ManualFinanceOperation.account_id == account_id)
+        manual_expense_query = manual_expense_query.filter(models.ManualFinanceOperation.account_id == account_id)
+
+    manual_income = sum(float(item.amount or 0) for item in manual_income_query.all())
+    manual_expense = sum(float(item.amount or 0) for item in manual_expense_query.all())
+
     entrance_expense = sum(float(item.total_amount or 0) for item in expense_query.all())
     realization_expense = sum(abs(float(item.total_amount or 0)) for item in realization_expense_query.all())
-    expense = entrance_expense + realization_expense
-    income = sum(float(item.total_amount or 0) for item in income_query.all())
+    expense = entrance_expense + realization_expense + manual_expense
+    income = sum(float(item.total_amount or 0) for item in income_query.all()) + manual_income
 
     return schemas.FinanceSummaryOut(
         income=income,
@@ -241,7 +284,6 @@ def get_operation_detail(
         row = (
             db.query(models.EntranceDocument)
             .options(
-                joinedload(models.EntranceDocument.supplier),
                 joinedload(models.EntranceDocument.items).joinedload(models.EntranceDocumentItem.product),
             )
             .filter(
@@ -253,7 +295,7 @@ def get_operation_detail(
         if not row:
             raise HTTPException(status_code=404, detail="Операция не найдена")
         payload = {
-            "supplier_name": row.supplier.supplier_name if row.supplier else None,
+            "supplier_name": None,
             "responsible_name": row.responsible_name,
             "supplier_number": row.supplier_number,
             "comment": row.comment,
@@ -317,4 +359,150 @@ def get_operation_detail(
             payload=payload,
         )
 
-    raise HTTPException(status_code=400, detail="source должен быть entrance или realization")
+    if source == "manual":
+        row = db.query(models.ManualFinanceOperation).filter(
+            models.ManualFinanceOperation.id == operation_id
+        ).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Операция не найдена")
+        return schemas.FinanceOperationDetailOut(
+            source="manual",
+            operation_type=row.operation_type,
+            id=row.id,
+            date=row.date,
+            amount=float(row.amount or 0),
+            account_id=row.account_id,
+            payload={
+                "category": row.category,
+                "comment": row.comment,
+                "items": [],
+            },
+        )
+
+    raise HTTPException(status_code=400, detail="source должен быть entrance, realization или manual")
+
+
+@router.get("/accounts/balances")
+def get_account_balances(
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Текущий баланс каждой кассы: приходы минус расходы за всё время."""
+    accounts = db.query(models.OrganizationAccount).filter(
+        models.OrganizationAccount.is_active == True  # noqa: E712
+    ).order_by(models.OrganizationAccount.id.asc()).all()
+
+    result = []
+    for account in accounts:
+        income = 0.0
+        expense = 0.0
+
+        # Приходы по закрытым броням
+        for row in db.query(models.RealizationDocument).filter(
+            models.RealizationDocument.account_id == account.id
+        ).all():
+            amount = float(row.total_amount or 0)
+            if amount >= 0:
+                income += amount
+            else:
+                expense += abs(amount)
+
+        # Расходы по поступлениям
+        for row in db.query(models.EntranceDocument).filter(
+            models.EntranceDocument.account_id == account.id,
+            models.EntranceDocument.status == "posted",
+        ).all():
+            expense += float(row.total_amount or 0)
+
+        # Ручные операции
+        for row in db.query(models.ManualFinanceOperation).filter(
+            models.ManualFinanceOperation.account_id == account.id
+        ).all():
+            if row.operation_type == "income":
+                income += float(row.amount or 0)
+            else:
+                expense += float(row.amount or 0)
+
+        result.append({
+            "id": account.id,
+            "name": account.name or account.bank_name or f"Касса #{account.id}",
+            "kind": account.kind,
+            "income": income,
+            "expense": expense,
+            "balance": income - expense,
+        })
+
+    # Операции без кассы — отдельная строка
+    no_acc_income = 0.0
+    no_acc_expense = 0.0
+    for row in db.query(models.RealizationDocument).filter(
+        models.RealizationDocument.account_id.is_(None)
+    ).all():
+        amount = float(row.total_amount or 0)
+        if amount >= 0:
+            no_acc_income += amount
+        else:
+            no_acc_expense += abs(amount)
+    for row in db.query(models.EntranceDocument).filter(
+        models.EntranceDocument.account_id.is_(None),
+        models.EntranceDocument.status == "posted",
+    ).all():
+        no_acc_expense += float(row.total_amount or 0)
+    for row in db.query(models.ManualFinanceOperation).filter(
+        models.ManualFinanceOperation.account_id.is_(None)
+    ).all():
+        if row.operation_type == "income":
+            no_acc_income += float(row.amount or 0)
+        else:
+            no_acc_expense += float(row.amount or 0)
+
+    if no_acc_income or no_acc_expense:
+        result.append({
+            "id": None,
+            "name": "Без кассы",
+            "kind": "none",
+            "income": no_acc_income,
+            "expense": no_acc_expense,
+            "balance": no_acc_income - no_acc_expense,
+        })
+
+    return result
+
+
+@admin_router.post("/manual", status_code=status.HTTP_201_CREATED)
+def create_manual_operation(
+    payload: schemas.ManualFinanceOperationCreate,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    if payload.amount <= 0:
+        raise HTTPException(status_code=400, detail="Сумма должна быть больше 0")
+    row = models.ManualFinanceOperation(
+        date=payload.date or date.today(),
+        operation_type=payload.operation_type,
+        amount=payload.amount,
+        category=payload.category or "",
+        comment=payload.comment,
+        account_id=payload.account_id,
+        created_by_user_id=current_user.user_id,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id}
+
+
+@admin_router.delete("/manual/{operation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_manual_operation(
+    operation_id: int,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(check_admin_or_director),
+):
+    row = db.query(models.ManualFinanceOperation).filter(
+        models.ManualFinanceOperation.id == operation_id
+    ).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Операция не найдена")
+    db.delete(row)
+    db.commit()
+    return

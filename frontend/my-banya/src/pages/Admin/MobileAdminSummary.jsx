@@ -49,7 +49,7 @@ function MobileAdminSummary({ stats, recentActivity, userName, greeting }) {
   const quickLinks = [
     hasAccess('documents:view') && {
       to: '/admin/documents/realization',
-      label: 'Реализация',
+      label: 'Продажи',
       icon: FileMinus2,
     },
     hasAccess('finance:view') && {

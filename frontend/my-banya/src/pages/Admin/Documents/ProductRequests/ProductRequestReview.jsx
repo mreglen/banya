@@ -158,6 +158,24 @@ function ProductRequestReview() {
           <div className="bg-white rounded-xl shadow p-4 mb-4 flex flex-wrap gap-2 items-center">
             <button
               type="button"
+              disabled={isApproving}
+              onClick={async () => {
+                try {
+                  await approveItems({ id: Number(id), item_ids: pendingItems.map((i) => i.id) }).unwrap();
+                  toast.success('Заявка одобрена');
+                  navigate(`/admin/documents/entrance/receive?requestId=${id}`);
+                } catch (err) {
+                  toast.error(err?.data?.detail || 'Не удалось одобрить');
+                }
+              }}
+              className="px-4 py-2 text-sm rounded-lg bg-green-600 text-white font-semibold hover:bg-green-700 disabled:opacity-50"
+            >
+              {isApproving ? 'Одобрение...' : `Одобрить всё (${pendingItems.length})`}
+            </button>
+            <span className="text-gray-300">|</span>
+            <span className="text-xs text-gray-400">или выборочно:</span>
+            <button
+              type="button"
               onClick={selectAllPending}
               className="px-3 py-1.5 text-sm rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100"
             >

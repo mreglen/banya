@@ -104,7 +104,7 @@ function OperationDetailsModal({ operation, onClose }) {
               ) : (
                 <>
                   <h4 className="mb-1 text-sm font-semibold text-gray-900">
-                    {data.payload?.is_reversal ? 'Сторно закрытой брони' : 'Оплата по закрытой брони'}
+                    {data.payload?.is_reversal ? 'Отмена закрытия брони' : 'Оплата по закрытой брони'}
                   </h4>
                   <p className="mb-3 text-xs text-gray-500">
                     {data.payload?.is_reversal

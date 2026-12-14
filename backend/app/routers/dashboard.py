@@ -1,7 +1,7 @@
 # app/routers/dashboard.py
 
 from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, extract
 from datetime import timedelta, date
 from typing import List, Dict, Any
@@ -51,9 +51,6 @@ def get_dashboard_statistics(
         func.date(models.Reservation.start_datetime) >= start_of_month
     ).scalar()
     
-    # Общее количество клиентов
-    total_clients = db.query(models.Client).count()
-    
     # Количество бань
     total_baths = db.query(models.Bath).count()
     
@@ -79,9 +76,6 @@ def get_dashboard_statistics(
             "today": revenue_today,
             "this_week": revenue_this_week,
             "this_month": revenue_this_month,
-        },
-        "clients": {
-            "total": total_clients,
         },
         "baths": {
             "total": total_baths,
@@ -327,3 +321,147 @@ def get_recent_activity(
         })
     
     return result
+
+
+@router.get("/workspace")
+def get_workspace(
+    db: Session = Depends(database.get_db),
+    _current_user: models.User = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Рабочий стол: всё, что нужно администратору на сегодня, одним запросом."""
+    from datetime import datetime as dt
+
+    today = date.today()
+    start_of_month = today.replace(day=1)
+    day_start = dt.combine(today, dt.min.time())
+    day_end = dt.combine(today, dt.max.time())
+
+    # --- Брони на сегодня ---
+    today_reservations = (
+        db.query(models.Reservation)
+        .options(joinedload(models.Reservation.status_rel), joinedload(models.Reservation.bath))
+        .filter(
+            models.Reservation.start_datetime < day_end,
+            models.Reservation.end_datetime > day_start,
+        )
+        .order_by(models.Reservation.start_datetime)
+        .all()
+    )
+    reservations_out = [
+        {
+            "reservation_id": r.reservation_id,
+            "bath_name": r.bath.name if r.bath else None,
+            "start_datetime": r.start_datetime.isoformat() if r.start_datetime else None,
+            "end_datetime": r.end_datetime.isoformat() if r.end_datetime else None,
+            "client_name": r.client_name,
+            "status": r.status_rel.status_name if r.status_rel else None,
+            "total_cost": r.total_cost,
+            "prepayment": r.prepayment,
+        }
+        for r in today_reservations
+    ]
+
+    # --- Задачи, требующие действий ---
+    unread_bookings = (
+        db.query(models.Booking)
+        .filter(models.Booking.is_read == False)  # noqa: E712
+        .order_by(models.Booking.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    bookings_out = [
+        {
+            "booking_id": b.booking_id,
+            "name": b.name,
+            "phone": b.phone,
+            "date": b.date.strftime("%Y-%m-%d") if b.date else None,
+            "start_time": b.start_time,
+            "created_at": b.created_at.isoformat() if b.created_at else None,
+        }
+        for b in unread_bookings
+    ]
+
+    pending_request_items = (
+        db.query(func.count(models.ProductRequestItem.id))
+        .filter(models.ProductRequestItem.status == "pending")
+        .scalar()
+    ) or 0
+
+    # Брони «в работе», которые уже должны были завершиться — надо закрыть
+    in_progress_status = db.query(models.ReservationStatus).filter(
+        func.lower(models.ReservationStatus.status_name) == "в работе"
+    ).first()
+    overdue_closing = 0
+    if in_progress_status:
+        overdue_closing = (
+            db.query(func.count(models.Reservation.reservation_id))
+            .filter(
+                models.Reservation.status_id == in_progress_status.id,
+                models.Reservation.end_datetime < dt.utcnow(),
+            )
+            .scalar()
+        ) or 0
+
+    # --- Деньги ---
+    def _revenue_since(start_date):
+        return float(
+            db.query(func.coalesce(func.sum(models.Reservation.total_cost), 0))
+            .join(models.ReservationStatus, models.Reservation.status_id == models.ReservationStatus.id)
+            .filter(
+                func.date(models.Reservation.start_datetime) >= start_date,
+                func.lower(models.ReservationStatus.status_name) == "закрыт",
+            )
+            .scalar()
+            or 0
+        )
+
+    revenue = {
+        "today": _revenue_since(today),
+        "month": _revenue_since(start_of_month),
+    }
+
+    expense_month = float(
+        db.query(func.coalesce(func.sum(models.EntranceDocument.total_amount), 0))
+        .filter(
+            models.EntranceDocument.status == "posted",
+            models.EntranceDocument.date >= start_of_month,
+        )
+        .scalar()
+        or 0
+    )
+
+    # --- Складские алерты ---
+    low_stock = (
+        db.query(models.Product)
+        .filter(
+            models.Product.is_countable == True,  # noqa: E712
+            models.Product.min_stock > 0,
+            models.Product.total_quantity <= models.Product.min_stock,
+        )
+        .order_by(models.Product.total_quantity)
+        .limit(20)
+        .all()
+    )
+    low_stock_out = [
+        {
+            "id": p.id,
+            "name": p.name,
+            "total_quantity": p.total_quantity,
+            "min_stock": p.min_stock,
+        }
+        for p in low_stock
+    ]
+
+    return {
+        "today_reservations": reservations_out,
+        "tasks": {
+            "unread_bookings": bookings_out,
+            "pending_request_items": pending_request_items,
+            "overdue_closing": overdue_closing,
+        },
+        "money": {
+            "revenue": revenue,
+            "expense_month": expense_month,
+        },
+        "low_stock": low_stock_out,
+    }
