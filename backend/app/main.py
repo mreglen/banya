@@ -599,6 +599,7 @@ with engine.begin() as connection:
     connection.execute(text("DROP TABLE IF EXISTS support_tickets"))
     connection.execute(text("DROP TABLE IF EXISTS clients"))
     connection.execute(text("DROP TABLE IF EXISTS partners"))
+    connection.execute(text("DROP TABLE IF EXISTS user_permissions"))
     connection.execute(
         text(
             """

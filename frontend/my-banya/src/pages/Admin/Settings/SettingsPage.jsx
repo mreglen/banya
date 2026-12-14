@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
+import { toast } from 'react-hot-toast';
 import {
   useGetSettingsQuery,
   useUpdateSettingsMutation,
@@ -11,14 +12,24 @@ import {
   useAdminGetOrganizationQuery,
   useAdminUpdateOrganizationMutation,
 } from '../../../redux/slices/apiSlice';
-import { 
+import {
   useGetUnitsOfMeasurementQuery,
   useCreateUnitMutation,
   useUpdateUnitMutation,
-  useDeleteUnitMutation
+  useDeleteUnitMutation,
 } from '../../../redux/slices/productsApiSlice';
-import ActionDropdown from '../../../components/UI/ActionDropdown/ActionDropdown';
-import SettingsSkeleton from './SettingsSkeleton';
+import {
+  PageHeader,
+  Card,
+  Button,
+  Input,
+  Modal,
+  Spinner,
+  Table,
+  Tr,
+  Td,
+  EmptyState,
+} from '../../../components/ui-admin';
 import { formatSitePhone, normalizeSitePhone } from '../../../utils/sitePhone';
 import SEO from '../../../config/seo';
 
@@ -44,7 +55,7 @@ function SettingsPage() {
   const [uploadPaymentQrCode, { isLoading: isUploadingQr }] = useUploadPaymentQrCodeMutation();
   const qrFileInputRef = useRef(null);
 
-  const { data: units = [], isLoading: isLoadingUnits, refetch: refetchUnits } = useGetUnitsOfMeasurementQuery(undefined, {
+  const { data: units = [], isLoading: isLoadingUnits } = useGetUnitsOfMeasurementQuery(undefined, {
     skip: !isSystemAdmin,
   });
   const [createUnit, { isLoading: isCreatingUnit }] = useCreateUnitMutation();
@@ -55,20 +66,16 @@ function SettingsPage() {
   const [bookingInterval, setBookingInterval] = useState('30');
   const [markupPercent, setMarkupPercent] = useState('0');
   const [contactPhone, setContactPhone] = useState(SEO.telephoneDisplay);
-  const [successMessage, setSuccessMessage] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
 
   const lastSavedMarkup = useRef(0);
   const pendingSettingsPayload = useRef(null);
   const [showMarkupConfirmModal, setShowMarkupConfirmModal] = useState(false);
   const [updateManualPrices, setUpdateManualPrices] = useState(false);
 
-  // Unit management state
-  const [showAddUnit, setShowAddUnit] = useState(false);
+  const [unitFormOpen, setUnitFormOpen] = useState(false);
   const [editingUnit, setEditingUnit] = useState(null);
   const [unitName, setUnitName] = useState('');
   const [unitDescription, setUnitDescription] = useState('');
-  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
 
   useEffect(() => {
     if (settings) {
@@ -90,39 +97,30 @@ function SettingsPage() {
 
   const handlePhoneSave = async (e) => {
     e.preventDefault();
-    setSuccessMessage('');
-    setErrorMessage('');
-
     const trimmed = String(contactPhone || '').trim();
     if (!trimmed) {
-      setErrorMessage('Укажите номер телефона');
+      toast.error('Укажите номер телефона');
       return;
     }
     if (!normalizeSitePhone(trimmed)) {
-      setErrorMessage('Некорректный номер телефона');
+      toast.error('Некорректный номер телефона');
       return;
     }
-
     try {
-      await updateOrganization({
-        phone: formatSitePhone(trimmed),
-      }).unwrap();
-      setSuccessMessage('Номер телефона сохранён');
+      await updateOrganization({ phone: formatSitePhone(trimmed) }).unwrap();
+      toast.success('Номер телефона сохранён');
       refetchOrg();
-      setTimeout(() => setSuccessMessage(''), 3000);
     } catch (err) {
       const detail = err?.data?.detail;
       const text = Array.isArray(detail)
-        ? (detail[0]?.msg || JSON.stringify(detail))
-        : (detail || 'Ошибка при сохранении телефона');
-      setErrorMessage(text);
+        ? detail[0]?.msg || JSON.stringify(detail)
+        : detail || 'Ошибка при сохранении телефона';
+      toast.error(text);
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSuccessMessage('');
-    setErrorMessage('');
 
     const cleaningTimeValue = parseInt(cleaningTime, 10);
     const bookingIntervalValue = parseInt(bookingInterval, 10);
@@ -130,22 +128,19 @@ function SettingsPage() {
     const markupNum = parseFloat(markupStr);
 
     if (cleaningTime === '' || bookingInterval === '' || markupStr === '') {
-      setErrorMessage('Пожалуйста, заполните все поля');
+      toast.error('Пожалуйста, заполните все поля');
       return;
     }
-
     if (isNaN(cleaningTimeValue) || isNaN(bookingIntervalValue) || Number.isNaN(markupNum)) {
-      setErrorMessage('Значения должны быть числами');
+      toast.error('Значения должны быть числами');
       return;
     }
-
     if (cleaningTimeValue < 0 || bookingIntervalValue < 0) {
-      setErrorMessage('Время уборки и промежуток должны быть неотрицательными числами');
+      toast.error('Время уборки и промежуток должны быть неотрицательными числами');
       return;
     }
-
     if (markupNum < 0) {
-      setErrorMessage('Наценка не может быть отрицательной');
+      toast.error('Наценка не может быть отрицательной');
       return;
     }
 
@@ -165,17 +160,15 @@ function SettingsPage() {
 
     try {
       await updateSettings(basePayload).unwrap();
-      setSuccessMessage('Настройки успешно сохранены');
+      toast.success('Настройки сохранены');
       refetch();
-      setTimeout(() => setSuccessMessage(''), 3000);
     } catch (err) {
-      setErrorMessage(err.data?.detail || 'Ошибка при сохранении настроек');
+      toast.error(err.data?.detail || 'Ошибка при сохранении настроек');
     }
   };
 
   const handleConfirmMarkupSave = async () => {
     if (!pendingSettingsPayload.current) return;
-    setErrorMessage('');
     try {
       await updateSettings({
         ...pendingSettingsPayload.current,
@@ -183,95 +176,56 @@ function SettingsPage() {
       }).unwrap();
       setShowMarkupConfirmModal(false);
       pendingSettingsPayload.current = null;
-      setSuccessMessage('Настройки успешно сохранены');
+      toast.success('Настройки сохранены');
       refetch();
-      setTimeout(() => setSuccessMessage(''), 3000);
     } catch (err) {
-      setErrorMessage(err.data?.detail || 'Ошибка при сохранении настроек');
+      toast.error(err.data?.detail || 'Ошибка при сохранении настроек');
     }
   };
 
-  const handleAddUnit = async (e) => {
-    e.preventDefault();
-    if (!unitName.trim()) {
-      setErrorMessage('Введите название единицы измерения');
-      return;
-    }
-
-    try {
-      await createUnit({
-        name: unitName.trim(),
-        description: unitDescription.trim() || null
-      }).unwrap();
-      setUnitName('');
-      setUnitDescription('');
-      setShowAddUnit(false);
-      setSuccessMessage('Единица измерения добавлена');
-      refetchUnits();
-      setTimeout(() => setSuccessMessage(''), 3000);
-    } catch (err) {
-      setErrorMessage(err.data?.detail || 'Ошибка при добавлении единицы измерения');
-    }
-  };
-
-  const handleEditUnit = (unit) => {
-    setEditingUnit(unit);
-    setUnitName(unit.name);
-    setUnitDescription(unit.description || '');
-  };
-
-  const handleUpdateUnit = async (e) => {
-    e.preventDefault();
-    if (!unitName.trim()) {
-      setErrorMessage('Введите название единицы измерения');
-      return;
-    }
-
-    try {
-      await updateUnit({
-        id: editingUnit.id,
-        name: unitName.trim(),
-        description: unitDescription.trim() || null
-      }).unwrap();
-      setUnitName('');
-      setUnitDescription('');
-      setEditingUnit(null);
-      setSuccessMessage('Единица измерения обновлена');
-      refetchUnits();
-      setTimeout(() => setSuccessMessage(''), 3000);
-    } catch (err) {
-      setErrorMessage(err.data?.detail || 'Ошибка при обновлении единицы измерения');
-    }
-  };
-
-  const handleDeleteRequest = (unitId) => {
-    setDeleteConfirmId(unitId);
-  };
-
-  const handleDeleteConfirm = async () => {
-    if (!deleteConfirmId) return;
-
-    try {
-      await deleteUnit(deleteConfirmId).unwrap();
-      setSuccessMessage('Единица измерения удалена');
-      refetchUnits();
-      setTimeout(() => setSuccessMessage(''), 3000);
-    } catch (err) {
-      setErrorMessage(err.data?.detail || 'Ошибка при удалении единицы измерения');
-    } finally {
-      setDeleteConfirmId(null);
-    }
-  };
-
-  const handleDeleteCancel = () => {
-    setDeleteConfirmId(null);
-  };
-
-  const cancelUnitForm = () => {
-    setShowAddUnit(false);
+  const openAddUnit = () => {
     setEditingUnit(null);
     setUnitName('');
     setUnitDescription('');
+    setUnitFormOpen(true);
+  };
+
+  const openEditUnit = (unit) => {
+    setEditingUnit(unit);
+    setUnitName(unit.name);
+    setUnitDescription(unit.description || '');
+    setUnitFormOpen(true);
+  };
+
+  const handleUnitSubmit = async (e) => {
+    e.preventDefault();
+    if (!unitName.trim()) {
+      toast.error('Введите название единицы измерения');
+      return;
+    }
+    try {
+      const payload = { name: unitName.trim(), description: unitDescription.trim() || null };
+      if (editingUnit) {
+        await updateUnit({ id: editingUnit.id, ...payload }).unwrap();
+      } else {
+        await createUnit(payload).unwrap();
+      }
+      setUnitFormOpen(false);
+      setEditingUnit(null);
+      toast.success(editingUnit ? 'Единица обновлена' : 'Единица добавлена');
+    } catch (err) {
+      toast.error(err.data?.detail || 'Ошибка при сохранении единицы измерения');
+    }
+  };
+
+  const handleDeleteUnit = async (unit) => {
+    if (!window.confirm(`Удалить единицу «${unit.name}»?`)) return;
+    try {
+      await deleteUnit(unit.id).unwrap();
+      toast.success('Единица измерения удалена');
+    } catch (err) {
+      toast.error(err.data?.detail || 'Ошибка при удалении единицы измерения');
+    }
   };
 
   const paymentQrImageUrl = paymentQr?.image_url
@@ -281,21 +235,14 @@ function SettingsPage() {
   const handleQrFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    setSuccessMessage('');
-    setErrorMessage('');
-
     try {
       await uploadPaymentQrCode(file).unwrap();
-      setSuccessMessage('QR-код успешно загружен');
+      toast.success('QR-код загружен');
       refetchQr();
-      setTimeout(() => setSuccessMessage(''), 3000);
     } catch (err) {
-      setErrorMessage(err.data?.detail || 'Ошибка при загрузке QR-кода');
+      toast.error(err.data?.detail || 'Ошибка при загрузке QR-кода');
     } finally {
-      if (qrFileInputRef.current) {
-        qrFileInputRef.current.value = '';
-      }
+      if (qrFileInputRef.current) qrFileInputRef.current.value = '';
     }
   };
 
@@ -304,359 +251,244 @@ function SettingsPage() {
   }
 
   if (isLoading || isLoadingOrg) {
-    return <SettingsSkeleton />;
-  }
-
-  if (isError) {
     return (
-      <div className="min-h-screen bg-gray-50 p-4 sm:p-6 md:p-8 flex items-center justify-center">
-        <div className="text-lg text-red-600">Ошибка загрузки настроек</div>
+      <div className="flex justify-center py-16">
+        <Spinner />
       </div>
     );
   }
 
+  if (isError) {
+    return (
+      <Card>
+        <EmptyState title="Ошибка загрузки настроек" hint="Попробуйте обновить страницу" />
+      </Card>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-gray-50 p-4 sm:p-6 md:p-8">
-      <div className="max-w-3xl mx-auto">
-        <div className="mb-6">
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">Настройки</h1>
-          <p className="text-gray-600 mt-2">Управление параметрами бронирования</p>
-        </div>
+    <div className="mx-auto max-w-3xl space-y-4">
+      <PageHeader title="Настройки" />
 
-        <div className="bg-white rounded-xl shadow-md p-6">
-          {successMessage && (
-            <div className="mb-4 p-4 bg-green-50 border border-green-200 text-green-700 rounded-lg">
-              {successMessage}
-            </div>
-          )}
-
-          {errorMessage && (
-            <div className="mb-4 p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg">
-              {errorMessage}
-            </div>
-          )}
-
-          <form onSubmit={handlePhoneSave} className="space-y-4 mb-8 pb-8 border-b border-gray-100">
-            <div>
-              <label htmlFor="contactPhone" className="block text-sm font-medium text-gray-700 mb-2">
-                Номер телефона на сайте
-              </label>
-              <p className="text-xs text-gray-500 mb-2">
-                Этот номер показывается на лендинге: контакты, подвал, страница бань.
-              </p>
-              <input
-                type="tel"
-                id="contactPhone"
-                value={contactPhone}
-                onChange={(e) => setContactPhone(e.target.value)}
-                placeholder="+7 (343) 344-87-55"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                required
-              />
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={isUpdatingOrg}
-                className={`px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition ${
-                  isUpdatingOrg ? 'opacity-50 cursor-not-allowed' : ''
-                }`}
-              >
-                {isUpdatingOrg ? 'Сохранение...' : 'Сохранить телефон'}
-              </button>
-            </div>
-          </form>
-
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div>
-              <label htmlFor="markupPercent" className="block text-sm font-medium text-gray-700 mb-2">
-                Наценка на товары (%)
-              </label>
-              <p className="text-xs text-gray-500 mb-2">
-                Цена товара = цена закупки × (1 + наценка / 100). Дробные значения допускаются (например 27.5).
-              </p>
-              <input
-                type="text"
-                id="markupPercent"
-                inputMode="decimal"
-                value={markupPercent}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v === '' || /^-?\d*[.,]?\d*$/.test(v)) setMarkupPercent(v.replace(',', '.'));
-                }}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                required
-              />
-            </div>
-
-            {/* Submit Button */}
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={isUpdating}
-                className={`px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition ${
-                  isUpdating ? 'opacity-50 cursor-not-allowed' : ''
-                }`}
-              >
-                {isUpdating ? 'Сохранение...' : 'Сохранить настройки'}
-              </button>
-            </div>
-          </form>
-        </div>
-
-        <div className="bg-white rounded-xl shadow-md p-6 mt-6">
-          <div className="mb-4">
-            <h2 className="text-xl font-semibold text-gray-800">QR-код для оплаты</h2>
-            <p className="text-sm text-gray-600 mt-1">
-              Показывается сотрудникам при выборе оплаты по QR в бронировании
-            </p>
+      {/* Телефон на сайте */}
+      <Card>
+        <h2 className="mb-1 text-lg font-semibold text-gray-900">Телефон на сайте</h2>
+        <p className="mb-3 text-sm text-gray-500">
+          Показывается на лендинге: контакты, подвал, страница бань.
+        </p>
+        <form onSubmit={handlePhoneSave} className="flex flex-wrap items-end gap-3">
+          <div className="min-w-52 flex-1">
+            <Input
+              type="tel"
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              placeholder="+7 (343) 344-87-55"
+              required
+            />
           </div>
+          <Button type="submit" disabled={isUpdatingOrg}>
+            {isUpdatingOrg ? 'Сохранение...' : 'Сохранить'}
+          </Button>
+        </form>
+      </Card>
 
-          {isLoadingQr ? (
-            <div className="text-center py-8 text-gray-600">Загрузка...</div>
-          ) : (
-            <div className="space-y-4">
-              {paymentQrImageUrl ? (
-                <div className="flex flex-col items-center gap-3">
-                  <p className="text-sm text-gray-600">Текущий QR-код:</p>
-                  <img
-                    src={paymentQrImageUrl}
-                    alt="QR-код для оплаты"
-                    className="max-w-xs w-full rounded-xl border border-gray-200 shadow-sm"
-                  />
-                </div>
-              ) : (
-                <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-6 text-center text-sm text-gray-500">
-                  QR-код ещё не загружен
-                </div>
-              )}
-
-              {isSystemAdmin && (
-                <div>
-                  <input
-                    ref={qrFileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleQrFileChange}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => qrFileInputRef.current?.click()}
-                    disabled={isUploadingQr}
-                    className={`px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition text-sm ${
-                      isUploadingQr ? 'opacity-50 cursor-not-allowed' : ''
-                    }`}
-                  >
-                    {isUploadingQr
-                      ? 'Загрузка...'
-                      : paymentQrImageUrl
-                        ? 'Заменить QR-код'
-                        : 'Загрузить QR-код'}
-                  </button>
-                  <p className="text-xs text-gray-500 mt-2">
-                    Загрузка доступна только администратору
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Units of Measurement Section */}
-        <div className="bg-white rounded-xl shadow-md p-6 mt-6">
-          <div className="flex justify-between items-center mb-4">
-            <div>
-              <h2 className="text-xl font-semibold text-gray-800">Единицы измерения</h2>
-              <p className="text-sm text-gray-600 mt-1">Управление единицами измерения для товаров</p>
-            </div>
-            <button
-              onClick={() => setShowAddUnit(true)}
-              className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-sm"
-            >
-              + Добавить единицу
-            </button>
+      {/* Параметры бронирования и наценка */}
+      <Card>
+        <h2 className="mb-1 text-lg font-semibold text-gray-900">Бронирование и цены</h2>
+        <p className="mb-3 text-sm text-gray-500">
+          Наценка: цена товара = закупка × (1 + наценка / 100).
+        </p>
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Input
+              label="Уборка после брони, мин"
+              type="number"
+              min="0"
+              value={cleaningTime}
+              onChange={(e) => setCleaningTime(e.target.value)}
+              required
+            />
+            <Input
+              label="Шаг бронирования, мин"
+              type="number"
+              min="0"
+              value={bookingInterval}
+              onChange={(e) => setBookingInterval(e.target.value)}
+              required
+            />
+            <Input
+              label="Наценка на товары, %"
+              type="text"
+              inputMode="decimal"
+              value={markupPercent}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === '' || /^-?\d*[.,]?\d*$/.test(v)) setMarkupPercent(v.replace(',', '.'));
+              }}
+              required
+            />
           </div>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={isUpdating}>
+              {isUpdating ? 'Сохранение...' : 'Сохранить настройки'}
+            </Button>
+          </div>
+        </form>
+      </Card>
 
+      {/* QR-код для оплаты */}
+      <Card>
+        <h2 className="mb-1 text-lg font-semibold text-gray-900">QR-код для оплаты</h2>
+        <p className="mb-3 text-sm text-gray-500">
+          Показывается при выборе оплаты по QR в бронировании.
+        </p>
+        {isLoadingQr ? (
+          <div className="flex justify-center py-6"><Spinner /></div>
+        ) : (
+          <div className="space-y-3">
+            {paymentQrImageUrl ? (
+              <img
+                src={paymentQrImageUrl}
+                alt="QR-код для оплаты"
+                className="w-full max-w-2xs rounded-xl ring-1 ring-gray-200"
+              />
+            ) : (
+              <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-6 text-center text-sm text-gray-500">
+                QR-код ещё не загружен
+              </div>
+            )}
+            <div>
+              <input
+                ref={qrFileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleQrFileChange}
+              />
+              <Button
+                variant="secondary"
+                onClick={() => qrFileInputRef.current?.click()}
+                disabled={isUploadingQr}
+              >
+                {isUploadingQr ? 'Загрузка...' : paymentQrImageUrl ? 'Заменить QR-код' : 'Загрузить QR-код'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* Единицы измерения */}
+      <Card className="p-0">
+        <div className="flex items-center justify-between gap-3 p-4 pb-0">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900">Единицы измерения</h2>
+            <p className="text-sm text-gray-500">Для товаров на складе</p>
+          </div>
+          <Button size="sm" onClick={openAddUnit}>+ Добавить</Button>
+        </div>
+        <div className="p-4">
           {isLoadingUnits ? (
-            <div className="text-center py-8 text-gray-600">Загрузка...</div>
+            <div className="flex justify-center py-6"><Spinner /></div>
+          ) : units.length === 0 ? (
+            <EmptyState title="Нет единиц измерения" hint="Например: штуки, литры, килограммы" />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Название
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Описание
-                    </th>
-                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Действия
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {units.map((unit) => (
-                    <tr key={unit.id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm font-medium text-gray-900">{unit.name}</div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm text-gray-600">{unit.description || '—'}</div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                        <ActionDropdown
-                          actions={[
-                            {
-                              label: 'Редактировать',
-                              icon: '✏️',
-                              color: 'green',
-                              onClick: () => handleEditUnit(unit),
-                            },
-                            {
-                              label: 'Удалить',
-                              icon: '🗑️',
-                              color: 'red',
-                              onClick: () => handleDeleteRequest(unit.id),
-                            },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* Add/Edit Unit Form */}
-          {(showAddUnit || editingUnit) && (
-            <div className="mt-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
-              <h3 className="text-lg font-medium text-gray-800 mb-4">
-                {editingUnit ? 'Редактировать единицу измерения' : 'Добавить единицу измерения'}
-              </h3>
-              <form onSubmit={editingUnit ? handleUpdateUnit : handleAddUnit} className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Название *
-                  </label>
-                  <input
-                    type="text"
-                    value={unitName}
-                    onChange={(e) => setUnitName(e.target.value)}
-                    placeholder="например: Штуки"
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Описание (сокращение)
-                  </label>
-                  <input
-                    type="text"
-                    value={unitDescription}
-                    onChange={(e) => setUnitDescription(e.target.value)}
-                    placeholder="например: шт"
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  />
-                </div>
-                <div className="flex justify-end space-x-3">
-                  <button
-                    type="button"
-                    onClick={cancelUnitForm}
-                    className="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition"
-                  >
-                    Отмена
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isCreatingUnit || isUpdatingUnit}
-                    className={`px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition ${
-                      isCreatingUnit || isUpdatingUnit ? 'opacity-50 cursor-not-allowed' : ''
-                    }`}
-                  >
-                    {isCreatingUnit || isUpdatingUnit ? 'Сохранение...' : 'Сохранить'}
-                  </button>
-                </div>
-              </form>
-            </div>
+            <Table columns={['Название', 'Сокращение', '']}>
+              {units.map((unit) => (
+                <Tr key={unit.id}>
+                  <Td><span className="font-medium text-gray-900">{unit.name}</span></Td>
+                  <Td>{unit.description || '—'}</Td>
+                  <Td className="text-right">
+                    <div className="flex justify-end gap-2">
+                      <Button variant="secondary" size="sm" onClick={() => openEditUnit(unit)}>
+                        Изменить
+                      </Button>
+                      <Button variant="danger" size="sm" disabled={isDeletingUnit} onClick={() => handleDeleteUnit(unit)}>
+                        Удалить
+                      </Button>
+                    </div>
+                  </Td>
+                </Tr>
+              ))}
+            </Table>
           )}
         </div>
+      </Card>
 
-        {showMarkupConfirmModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-2">
-                Изменение наценки
-              </h3>
-              <p className="text-gray-600 text-sm mb-4">
-                Для товаров без ручной цены пересчёт выполнится автоматически. Отметьте опцию ниже, если нужно
-                пересчитать и те товары, у которых цена была изменена вручную (признак «ручная цена» будет снят).
-              </p>
-              <label className="flex items-start gap-2 text-sm text-gray-800 mb-6 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={updateManualPrices}
-                  onChange={(e) => setUpdateManualPrices(e.target.checked)}
-                  className="mt-1"
-                />
-                <span>Также изменить цену для товаров, где цена была изменена вручную</span>
-              </label>
-              <div className="flex justify-end space-x-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMarkupConfirmModal(false);
-                    pendingSettingsPayload.current = null;
-                  }}
-                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition"
-                >
-                  Отмена
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmMarkupSave}
-                  disabled={isUpdating}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
-                >
-                  {isUpdating ? 'Сохранение...' : 'Сохранить'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+      {/* Модалка единицы измерения */}
+      {unitFormOpen && (
+        <Modal
+          isOpen
+          onClose={() => setUnitFormOpen(false)}
+          title={editingUnit ? 'Редактировать единицу' : 'Добавить единицу'}
+          size="sm"
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setUnitFormOpen(false)}>Отмена</Button>
+              <Button type="submit" form="unit-form" disabled={isCreatingUnit || isUpdatingUnit}>
+                {isCreatingUnit || isUpdatingUnit ? 'Сохранение...' : 'Сохранить'}
+              </Button>
+            </>
+          }
+        >
+          <form id="unit-form" onSubmit={handleUnitSubmit} className="space-y-3">
+            <Input
+              label="Название"
+              value={unitName}
+              onChange={(e) => setUnitName(e.target.value)}
+              placeholder="например: Штуки"
+              required
+            />
+            <Input
+              label="Сокращение"
+              value={unitDescription}
+              onChange={(e) => setUnitDescription(e.target.value)}
+              placeholder="например: шт"
+            />
+          </form>
+        </Modal>
+      )}
 
-        {/* Delete Confirmation Modal */}
-        {deleteConfirmId && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">
-                Подтверждение удаления
-              </h3>
-              <p className="text-gray-600 mb-6">
-                Вы уверены, что хотите удалить эту единицу измерения?
-              </p>
-              <div className="flex justify-end space-x-3">
-                <button
-                  onClick={handleDeleteCancel}
-                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition"
-                >
-                  Отмена
-                </button>
-                <button
-                  onClick={handleDeleteConfirm}
-                  disabled={isDeletingUnit}
-                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition disabled:opacity-50"
-                >
-                  {isDeletingUnit ? 'Удаление...' : 'Удалить'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      {/* Модалка подтверждения наценки */}
+      {showMarkupConfirmModal && (
+        <Modal
+          isOpen
+          onClose={() => {
+            setShowMarkupConfirmModal(false);
+            pendingSettingsPayload.current = null;
+          }}
+          title="Изменение наценки"
+          size="sm"
+          footer={
+            <>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setShowMarkupConfirmModal(false);
+                  pendingSettingsPayload.current = null;
+                }}
+              >
+                Отмена
+              </Button>
+              <Button onClick={handleConfirmMarkupSave} disabled={isUpdating}>
+                {isUpdating ? 'Сохранение...' : 'Сохранить'}
+              </Button>
+            </>
+          }
+        >
+          <p className="mb-3 text-sm text-gray-600">
+            Для товаров без ручной цены пересчёт выполнится автоматически.
+          </p>
+          <label className="flex items-start gap-2 text-sm text-gray-800 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={updateManualPrices}
+              onChange={(e) => setUpdateManualPrices(e.target.checked)}
+              className="mt-1"
+            />
+            <span>Также пересчитать товары с ценой, изменённой вручную (признак «ручная цена» будет снят)</span>
+          </label>
+        </Modal>
+      )}
     </div>
   );
 }

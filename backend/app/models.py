@@ -297,14 +297,6 @@ class Permission(Base):
     description = Column(String(255), nullable=True)
 
 
-# Таблица many-to-many для связи User-Permission (legacy)
-user_permissions = Table(
-    'user_permissions',
-    Base.metadata,
-    Column('user_id', Integer, ForeignKey('users.user_id'), primary_key=True),
-    Column('permission_id', Integer, ForeignKey('permissions.id'), primary_key=True)
-)
-
 # Таблица many-to-many для связи Role-Permission
 role_permissions = Table(
     'role_permissions',
