@@ -87,7 +87,24 @@ if [[ ! -x venv/bin/python ]]; then
   red "venv не найден. Сначала: bash $ROOT/deploy/install-backend.sh"
   exit 1
 fi
-venv/bin/python -m pip install -q -r requirements.txt
+if venv/bin/python -m pip --version >/dev/null 2>&1; then
+  venv/bin/python -m pip install -q -r requirements.txt
+else
+  UV_BIN="${UV_BIN:-}"
+  if [[ -z "$UV_BIN" ]]; then
+    if command -v uv >/dev/null 2>&1; then
+      UV_BIN="$(command -v uv)"
+    elif [[ -x /root/.local/bin/uv ]]; then
+      UV_BIN=/root/.local/bin/uv
+    fi
+  fi
+  if [[ -n "$UV_BIN" ]]; then
+    "$UV_BIN" pip install --python venv/bin/python -q -r requirements.txt
+  else
+    venv/bin/python -m ensurepip --upgrade
+    venv/bin/python -m pip install -q -r requirements.txt
+  fi
+fi
 mkdir -p uploads public/img
 if [[ -d "$FRONTEND/public/img" ]]; then
   rsync -a "$FRONTEND/public/img/" public/img/
