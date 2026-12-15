@@ -1,4 +1,4 @@
-import { useEffect, useRef, lazy, Suspense } from 'react';
+import { useEffect, useRef, lazy, Suspense, Component } from 'react';
 import { useDispatch } from 'react-redux';
 import { setCredentials, logOut } from './redux/slices/authSlice';
 import { getProfile } from './redux/slices/adminApi';
@@ -23,42 +23,102 @@ import RoleBasedRoute from './pages/Admin/Company/RoleBasedRoute/RoleBasedRoute'
 import { MOBILE_HOME_PATH } from './config/adminNavConfig';
 import { Toaster } from 'react-hot-toast';
 
-const AdminReservations = lazy(() => import('./pages/Admin/Reservations/AdminReservationsNew'));
-const AdminBookings = lazy(() => import('./pages/Admin/AdminBookings/AdminBookings'));
-const AdminBathsList = lazy(() => import('./pages/Admin/AdminBaths/AdminBathsList'));
-const BathForm = lazy(() => import('./pages/Admin/AdminBaths/BathForm'));
-const DocumentEntrance = lazy(() => import('./pages/Admin/Documents/DocumentsEntrance/DocumentEntrance'));
-const ReceiveEntrance = lazy(() => import('./pages/Admin/Documents/DocumentsEntrance/ReceiveEntrance'));
-const WriteOffs = lazy(() => import('./pages/Admin/Documents/DocumentsWriteOff/WriteOffs'));
-const WriteOffCreate = lazy(() => import('./pages/Admin/Documents/DocumentsWriteOff/WriteOffCreate'));
-const ProductRequestsList = lazy(() => import('./pages/Admin/Documents/ProductRequests/ProductRequestsList'));
-const AddProductRequest = lazy(() => import('./pages/Admin/Documents/ProductRequests/AddProductRequest'));
-const ProductRequestReview = lazy(() => import('./pages/Admin/Documents/ProductRequests/ProductRequestReview'));
-const Storage = lazy(() => import('./pages/Admin/Storage/Storage'));
-const Product = lazy(() => import('./pages/Admin/Storage/Product'));
-const AddStorageProduct = lazy(() => import('./pages/Admin/Storage/AddStorageProduct'));
-const DocumentsRealization = lazy(() => import('./pages/Admin/Documents/DocumentsRealization/DocumentsRealization'));
-const Users = lazy(() => import('./pages/Admin/Company/Staffs/Users'));
-const UserForm = lazy(() => import('./pages/Admin/Company/Staffs/UserForm'));
-const Organization = lazy(() => import('./pages/Admin/Company/Organization/Organization'));
-const AdminDashboard = lazy(() => import('./pages/Admin/AdminDashboard'));
-const PasswordResetRequest = lazy(() => import('./pages/Admin/AdminLogin/PasswordResetRequest'));
-const PasswordResetVerify = lazy(() => import('./pages/Admin/AdminLogin/PasswordResetVerify'));
-const PasswordResetComplete = lazy(() => import('./pages/Admin/AdminLogin/PasswordResetComplete'));
-const AdministratorAuditPage = lazy(() => import('./pages/Admin/Administrator/AdministratorPageNew'));
-const Roles = lazy(() => import('./pages/Admin/Company/Staffs/Roles/Roles'));
-const Promotions = lazy(() => import('./pages/Admin/Promotions/Promotions'));
-const SettingsPage = lazy(() => import('./pages/Admin/Settings/SettingsPage'));
-const ReservationPrintDocument = lazy(() => import('./pages/Admin/Reservations/ReservationPrintDocument'));
-const AdminNotFound = lazy(() => import('./pages/Admin/AdminNotFound/AdminNotFound'));
-const Finance = lazy(() => import('./pages/Admin/Finance/Finance'));
+const lazyWithRetry = (importFn) => lazy(async () => {
+  const reloadKey = `lazy-reload:${window.location.pathname}`;
+  try {
+    const module = await importFn();
+    sessionStorage.removeItem(reloadKey);
+    return module;
+  } catch (error) {
+    if (!sessionStorage.getItem(reloadKey)) {
+      sessionStorage.setItem(reloadKey, '1');
+      window.location.reload();
+      return new Promise(() => {});
+    }
+    throw error;
+  }
+});
+
+class AdminRouteErrorBoundary extends Component {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error) {
+    console.error('Admin page error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-[40vh] flex items-center justify-center p-6">
+          <div className="max-w-md text-center bg-white border border-red-100 rounded-xl shadow p-6">
+            <h2 className="text-xl font-bold text-gray-800 mb-2">Не удалось открыть страницу</h2>
+            <p className="text-gray-600 mb-4">Обновите страницу. Если ошибка повторится, сообщите администратору.</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700"
+            >
+              Обновить страницу
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
+
+function AdminSuspense({ children }) {
+  const location = useLocation();
+
+  return (
+    <AdminRouteErrorBoundary key={location.pathname}>
+      <Suspense fallback={<AdminPageFallback />}>{children}</Suspense>
+    </AdminRouteErrorBoundary>
+  );
+}
+
+const AdminReservations = lazyWithRetry(() => import('./pages/Admin/Reservations/AdminReservationsNew'));
+const AdminBookings = lazyWithRetry(() => import('./pages/Admin/AdminBookings/AdminBookings'));
+const AdminBathsList = lazyWithRetry(() => import('./pages/Admin/AdminBaths/AdminBathsList'));
+const BathForm = lazyWithRetry(() => import('./pages/Admin/AdminBaths/BathForm'));
+const DocumentEntrance = lazyWithRetry(() => import('./pages/Admin/Documents/DocumentsEntrance/DocumentEntrance'));
+const ReceiveEntrance = lazyWithRetry(() => import('./pages/Admin/Documents/DocumentsEntrance/ReceiveEntrance'));
+const WriteOffs = lazyWithRetry(() => import('./pages/Admin/Documents/DocumentsWriteOff/WriteOffs'));
+const WriteOffCreate = lazyWithRetry(() => import('./pages/Admin/Documents/DocumentsWriteOff/WriteOffCreate'));
+const ProductRequestsList = lazyWithRetry(() => import('./pages/Admin/Documents/ProductRequests/ProductRequestsList'));
+const AddProductRequest = lazyWithRetry(() => import('./pages/Admin/Documents/ProductRequests/AddProductRequest'));
+const ProductRequestReview = lazyWithRetry(() => import('./pages/Admin/Documents/ProductRequests/ProductRequestReview'));
+const Storage = lazyWithRetry(() => import('./pages/Admin/Storage/Storage'));
+const Product = lazyWithRetry(() => import('./pages/Admin/Storage/Product'));
+const AddStorageProduct = lazyWithRetry(() => import('./pages/Admin/Storage/AddStorageProduct'));
+const DocumentsRealization = lazyWithRetry(() => import('./pages/Admin/Documents/DocumentsRealization/DocumentsRealization'));
+const Users = lazyWithRetry(() => import('./pages/Admin/Company/Staffs/Users'));
+const UserForm = lazyWithRetry(() => import('./pages/Admin/Company/Staffs/UserForm'));
+const Organization = lazyWithRetry(() => import('./pages/Admin/Company/Organization/Organization'));
+const AdminDashboard = lazyWithRetry(() => import('./pages/Admin/AdminDashboard'));
+const PasswordResetRequest = lazyWithRetry(() => import('./pages/Admin/AdminLogin/PasswordResetRequest'));
+const PasswordResetVerify = lazyWithRetry(() => import('./pages/Admin/AdminLogin/PasswordResetVerify'));
+const PasswordResetComplete = lazyWithRetry(() => import('./pages/Admin/AdminLogin/PasswordResetComplete'));
+const AdministratorAuditPage = lazyWithRetry(() => import('./pages/Admin/Administrator/AdministratorPageNew'));
+const Roles = lazyWithRetry(() => import('./pages/Admin/Company/Staffs/Roles/Roles'));
+const Promotions = lazyWithRetry(() => import('./pages/Admin/Promotions/Promotions'));
+const SettingsPage = lazyWithRetry(() => import('./pages/Admin/Settings/SettingsPage'));
+const ReservationPrintDocument = lazyWithRetry(() => import('./pages/Admin/Reservations/ReservationPrintDocument'));
+const AdminNotFound = lazyWithRetry(() => import('./pages/Admin/AdminNotFound/AdminNotFound'));
+const Finance = lazyWithRetry(() => import('./pages/Admin/Finance/Finance'));
 
 const AdminPageFallback = () => (
   <div className="min-h-[40vh] flex items-center justify-center text-gray-500">Загрузка...</div>
 );
 
 const withAdminSuspense = (element) => (
-  <Suspense fallback={<AdminPageFallback />}>{element}</Suspense>
+  <AdminSuspense>{element}</AdminSuspense>
 );
 
 const isPwaStandalone = () =>
