@@ -11,7 +11,7 @@ FRONTEND="$ROOT/frontend/my-banya"
 WWW="${BANYA_WEB_ROOT:-/var/www/banya}"
 SERVICE="banya-backend"
 DOMAIN="${BANYA_DOMAIN:-nikolaevskie.ru}"
-BACKUP_DIR="${BANYA_BACKUP_DIR:-/root/banya-backups}"
+BACKUP_DIR="${BANYA_BACKUP_DIR:-/var/backups/banya}"
 
 green() { printf '\033[0;32m%s\033[0m\n' "$*"; }
 yellow() { printf '\033[0;33m%s\033[0m\n' "$*"; }
@@ -65,11 +65,15 @@ yellow "==> Деплой коммита $COMMIT"
 
 yellow "==> 1/8 backup PostgreSQL"
 mkdir -p "$BACKUP_DIR"
+chgrp postgres "$BACKUP_DIR" 2>/dev/null || true
+chmod 750 "$BACKUP_DIR"
 BACKUP_FILE="$BACKUP_DIR/banya_$(date +%Y%m%d_%H%M%S).dump"
 BACKUP_TMP="$BACKUP_FILE.partial"
 if command -v runuser >/dev/null 2>&1 && command -v pg_dump >/dev/null 2>&1; then
   if runuser -u postgres -- pg_dump -Fc banya > "$BACKUP_TMP"; then
     mv "$BACKUP_TMP" "$BACKUP_FILE"
+    chgrp postgres "$BACKUP_FILE" 2>/dev/null || true
+    chmod 640 "$BACKUP_FILE"
     echo "Backup: $BACKUP_FILE"
   else
     rm -f "$BACKUP_TMP"

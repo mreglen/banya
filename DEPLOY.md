@@ -23,7 +23,7 @@ deploy-prod.bat
 - выполнит `git push origin main`;
 - подключится по SSH к production-серверу;
 - выполнит `git pull --ff-only` в `/root/banya`;
-- создаст backup PostgreSQL в `/root/banya-backups/`;
+- создаст backup PostgreSQL в `/var/backups/banya/`;
 - проверит backend-миграции на временной копии production-БД (сам production при проверке не изменяется);
 - установит изменившиеся backend/frontend-зависимости;
 - соберёт frontend;
