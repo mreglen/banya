@@ -1,6 +1,7 @@
 """Initial seed for a clean database: permissions, statuses, two baths, one admin.
-Run from /root/banya/backend: venv/bin/python seed_initial.py
+Run from /root/banya/backend: ADMIN_PASSWORD='...' venv/bin/python seed_initial.py
 """
+import os
 from app.database import SessionLocal
 import app.main  # noqa: F401 - creates schema on import
 from app.models import User, Permission, ReservationStatus, Bath, Photo
@@ -10,7 +11,7 @@ from seed_admin import PERMISSIONS
 
 ADMIN_EMAIL = "khram4uk@yandex.ru"
 ADMIN_PHONE = "89959356025"
-ADMIN_PASSWORD = "Vfcnth1!"
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD")
 ADMIN_NAME = "Храмцов Илья Александрович"
 
 STATUSES = [
@@ -59,6 +60,8 @@ BATHS = [
 
 
 def main() -> None:
+    if not ADMIN_PASSWORD:
+        raise RuntimeError("Set ADMIN_PASSWORD environment variable")
     db = SessionLocal()
     try:
         for code, name, category in PERMISSIONS:

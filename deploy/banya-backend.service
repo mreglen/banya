@@ -6,6 +6,7 @@ After=network.target postgresql.service
 User=root
 WorkingDirectory=/root/banya/backend
 Environment="PATH=/root/banya/backend/venv/bin:/usr/bin:/bin"
+EnvironmentFile=/etc/banya/backend.env
 ExecStart=/root/banya/backend/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=5

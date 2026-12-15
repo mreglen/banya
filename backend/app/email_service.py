@@ -1,6 +1,8 @@
+import logging
 """
 Email service for sending password reset codes and other notifications.
 """
+logger = logging.getLogger(__name__)
 
 import smtplib
 from email.mime.text import MIMEText
@@ -82,7 +84,7 @@ def send_password_reset_email(email: str, username: str, code: str) -> bool:
             server.send_message(msg)
             server.quit()
         except smtplib.SMTPServerDisconnected as e:
-            print(f"SMTP connection failed, retrying once... ({e})")
+            logger.info(f"SMTP connection failed, retrying once... ({e})")
             # Retry once
             server = smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=30)
             server.ehlo()
@@ -90,13 +92,13 @@ def send_password_reset_email(email: str, username: str, code: str) -> bool:
             server.send_message(msg)
             server.quit()
         
-        print(f"✅ Email sent to {email}")
+        logger.info(f"✅ Email sent to {email}")
         return True
         
     except Exception as e:
-        print(f"❌ Failed to send email to {email}: {e}")
+        logger.info(f"❌ Failed to send email to {email}: {e}")
         import traceback
-        traceback.print_exc()
+        logger.exception("Unexpected error")
         return False
 
 
@@ -302,7 +304,7 @@ def send_booking_confirmation_email(
             server.send_message(msg)
             server.quit()
         except smtplib.SMTPServerDisconnected as e:
-            print(f"SMTP connection failed, retrying once... ({e})")
+            logger.info(f"SMTP connection failed, retrying once... ({e})")
             # Retry once
             server = smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=30)
             server.ehlo()
@@ -310,11 +312,11 @@ def send_booking_confirmation_email(
             server.send_message(msg)
             server.quit()
         
-        print(f"✅ Booking confirmation email sent to {email}")
+        logger.info(f"✅ Booking confirmation email sent to {email}")
         return True
         
     except Exception as e:
-        print(f"❌ Failed to send booking confirmation email to {email}: {e}")
+        logger.info(f"❌ Failed to send booking confirmation email to {email}: {e}")
         import traceback
-        traceback.print_exc()
+        logger.exception("Unexpected error")
         return False

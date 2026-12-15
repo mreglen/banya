@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status, Request, BackgroundTasks
 from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
@@ -21,8 +22,10 @@ from app.models import (
 )
 from app.schemas import Product, ProductCreate, UnitOfMeasurementResponse, StockProduct, UnitOfMeasurementBase, ProductMovementRead
 from app.auth import get_current_user
+from app.security import require_permission
 from app.audit_logger import log_detailed_action, get_client_ip
 from app.image_utils import process_image_to_webp
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin/products", tags=["products"])
 
@@ -81,7 +84,11 @@ def create_product_with_photos(db: Session, product_data: ProductCreate, photo_u
 # --- ЭНДПОИНТЫ ---
 
 @router.get("/{product_id}/movements", response_model=list[ProductMovementRead])
-def get_product_movements(product_id: int, db: Session = Depends(get_db)):
+def get_product_movements(
+    product_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:view')),
+):
     """Лента движений товара: поступления, списания, реализации."""
     product = db.query(ProductModel).filter(ProductModel.id == product_id).first()
     if not product:
@@ -161,7 +168,7 @@ def get_product_movements(product_id: int, db: Session = Depends(get_db)):
 def create_product(
     product: ProductCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission('storage:manage')),
 ):
     db_product = create_product_with_photos(db, product)
     db_product.created_by_user_id = current_user.user_id
@@ -171,7 +178,10 @@ def create_product(
 
 
 @router.get("/", response_model=list[Product])
-def read_products(db: Session = Depends(get_db)):
+def read_products(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:view')),
+):
     return db.query(ProductModel)\
              .options(
                  joinedload(ProductModel.photos),
@@ -179,7 +189,11 @@ def read_products(db: Session = Depends(get_db)):
              ).all()
 
 @router.get("/{product_id}", response_model=Product)
-def read_product(product_id: int, db: Session = Depends(get_db)):
+def read_product(
+    product_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:view')),
+):
     product = db.query(ProductModel)\
         .options(joinedload(ProductModel.photos))\
         .filter(ProductModel.id == product_id)\
@@ -195,7 +209,7 @@ def update_product(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission('storage:manage'))
 ):
     db_product = db.query(ProductModel).filter(ProductModel.id == product_id).first()
     if not db_product:
@@ -246,7 +260,8 @@ def update_product(
 async def upload_product_photos(
     product_id: int,
     files: List[UploadFile] = File(default=[]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:manage')),
 ):
     product = db.query(ProductModel).filter(ProductModel.id == product_id).first()
     if not product:
@@ -296,7 +311,8 @@ async def upload_product_photos(
 def delete_product_photo(
     product_id: int,
     photo_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:manage')),
 ):
     db_photo = db.query(Photo).filter(
         Photo.photo_id == photo_id,
@@ -311,15 +327,18 @@ def delete_product_photo(
         if filepath.exists():
             filepath.unlink()
     except Exception as e:
-        print(f"Warning: Could not delete file {db_photo.image_url}: {e}")
-
+        logger.info(f"Warning: Could not delete file {db_photo.image_url}: {e}")
     db.delete(db_photo)
     db.commit()
 
     return {"message": "Фото успешно удалено"}
 
 @router.delete("/{product_id}", status_code=204)
-def delete_product(product_id: int, db: Session = Depends(get_db)):
+def delete_product(
+    product_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:manage')),
+):
     product = db.query(ProductModel).filter(ProductModel.id == product_id).first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -332,13 +351,17 @@ def delete_product(product_id: int, db: Session = Depends(get_db)):
     return
 
 @router.get("/units/", response_model=List[UnitOfMeasurementResponse])
-def get_units_of_measurement(db: Session = Depends(get_db)):
+def get_units_of_measurement(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:view')),
+):
     return db.query(UnitOfMeasurement).all()
 
 @router.post("/units/", response_model=UnitOfMeasurementResponse, status_code=status.HTTP_201_CREATED)
 def create_unit_of_measurement(
     unit: UnitOfMeasurementBase,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:manage')),
 ):
     """Create a new unit of measurement"""
     # Check if unit with same name already exists
@@ -359,7 +382,8 @@ def create_unit_of_measurement(
 def update_unit_of_measurement(
     unit_id: int,
     unit: UnitOfMeasurementBase,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:manage')),
 ):
     """Update an existing unit of measurement"""
     db_unit = db.query(UnitOfMeasurement).filter(UnitOfMeasurement.id == unit_id).first()
@@ -383,7 +407,8 @@ def update_unit_of_measurement(
 @router.delete("/units/{unit_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_unit_of_measurement(
     unit_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:manage')),
 ):
     """Delete a unit of measurement"""
     db_unit = db.query(UnitOfMeasurement).filter(UnitOfMeasurement.id == unit_id).first()
@@ -403,7 +428,10 @@ def delete_unit_of_measurement(
     return
 
 @router.get("/stock/products", response_model=list[StockProduct])
-def get_stock_products(db: Session = Depends(get_db)):
+def get_stock_products(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:view')),
+):
     return db.query(ProductModel)\
              .options(
                  joinedload(ProductModel.category),      # ← добавлено

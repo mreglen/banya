@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from typing import List
 from app import models, schemas, database
+from app.security import require_permission
 
 router = APIRouter(
     prefix="/admin/reservation-status",
@@ -9,7 +10,10 @@ router = APIRouter(
 )
 
 @router.get("/", response_model=List[schemas.ReservationStatusBase])
-def get_reservation_statuses(db: Session = Depends(database.get_db)):
+def get_reservation_statuses(
+    db: Session = Depends(database.get_db),
+    current_user = Depends(require_permission('reservations:view')),
+):
     """
     Получить все возможные статусы бронирований.
     """

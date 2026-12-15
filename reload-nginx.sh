@@ -21,7 +21,7 @@ run_on_server() {
 }
 
 run_on_remote() {
-  local host="${BANYA_SSH_HOST:-89.108.88.31}"
+  local host="${BANYA_SSH_HOST:-194.67.125.47}"
   local user="${BANYA_SSH_USER:-root}"
   local remote_dir="${BANYA_REMOTE_DIR:-/root/banya}"
 

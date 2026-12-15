@@ -1,18 +1,40 @@
 #!/bin/bash
+# Создание production env-файла вне git.
+# Перед запуском передайте секреты через environment, например:
+#   DATABASE_URL='postgresql://...' SECRET_KEY='...' EMAIL_HOST_USER='...' EMAIL_HOST_PASSWORD='...' bash deploy/remote-setup-env.sh
 set -euo pipefail
 
-cat > /root/banya/backend/.env << 'EOF'
-DATABASE_URL=postgresql://user_banya:Vfcnth1!@localhost:5432/banya
+ENV_FILE=/etc/banya/backend.env
 
-SECRET_KEY=supersecretkey1234567890
+if [[ -f "$ENV_FILE" && "${FORCE:-0}" != "1" ]]; then
+  echo "$ENV_FILE уже существует; не перезаписываю. Для перезаписи: FORCE=1 bash deploy/remote-setup-env.sh"
+  exit 0
+fi
 
-EMAIL_HOST=mail.nic.ru
-EMAIL_PORT=465
-EMAIL_HOST_USER=support@svoygarage.ru
-EMAIL_HOST_PASSWORD=Vfcnth1!
-EMAIL_FROM=support@svoygarage.ru
+: "${DATABASE_URL:?Set DATABASE_URL}"
+: "${SECRET_KEY:?Set SECRET_KEY}"
+: "${EMAIL_HOST_USER:?Set EMAIL_HOST_USER}"
+: "${EMAIL_HOST_PASSWORD:?Set EMAIL_HOST_PASSWORD}"
 
-ALLOWED_ORIGINS=https://nikolaevskie.ru,https://www.nikolaevskie.ru,http://nikolaevskie.ru,http://www.nikolaevskie.ru,http://89.108.88.31
+mkdir -p /etc/banya
+chmod 700 /etc/banya
+
+cat > "$ENV_FILE" << EOF
+DATABASE_URL=$DATABASE_URL
+
+SECRET_KEY=$SECRET_KEY
+
+EMAIL_HOST=${EMAIL_HOST:-mail.nic.ru}
+EMAIL_PORT=${EMAIL_PORT:-465}
+EMAIL_HOST_USER=$EMAIL_HOST_USER
+EMAIL_HOST_PASSWORD=$EMAIL_HOST_PASSWORD
+EMAIL_FROM=${EMAIL_FROM:-$EMAIL_HOST_USER}
+
+ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://nikolaevskie.ru,https://www.nikolaevskie.ru,http://nikolaevskie.ru,http://www.nikolaevskie.ru,http://194.67.125.47}
+SITE_URL=${SITE_URL:-https://nikolaevskie.ru}
 EOF
 
+chmod 600 "$ENV_FILE"
 mkdir -p /root/banya/backend/uploads /root/banya/backend/public/img
+
+echo "Создан $ENV_FILE (permissions 600). Секреты в git не записываются."

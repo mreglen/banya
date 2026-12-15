@@ -1,14 +1,18 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks, Request
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import func
 from typing import List, Optional
 from datetime import datetime, timedelta, date
 from app import models, schemas, database
 from app.auth import get_current_user
+from app.security import require_permission
 from app.email_service import send_booking_confirmation_email
 from app.audit_logger import log_action, get_client_ip
 from app.database import SessionLocal
 from app.promotion_utils import apply_selected_promotions_to_reservation, get_snapshot_gift_product_ids, get_snapshot_discount
 from app.pricing_utils import calculate_bath_base_cost, calculate_extra_guest_cost
+logger = logging.getLogger(__name__)
 
 
 router = APIRouter(
@@ -41,9 +45,7 @@ def _send_booking_confirmation_email_task(
             notes=notes,
         )
     except Exception as e:
-        print(f"Ошибка фоновой отправки email подтверждения брони: {e}")
-
-
+        logger.info(f"Ошибка фоновой отправки email подтверждения брони: {e}")
 def _is_closed_status(db: Session, status_id: int) -> bool:
     status_obj = db.query(models.ReservationStatus).filter(models.ReservationStatus.id == status_id).first()
     return bool(
@@ -51,6 +53,71 @@ def _is_closed_status(db: Session, status_id: int) -> bool:
         and isinstance(status_obj.status_name, str)
         and status_obj.status_name.strip().lower() == "закрыт"
     )
+
+
+def _is_cancelled_status(db: Session, status_id: int) -> bool:
+    status_obj = db.query(models.ReservationStatus).filter(models.ReservationStatus.id == status_id).first()
+    return bool(
+        status_obj
+        and isinstance(status_obj.status_name, str)
+        and status_obj.status_name.strip().lower() in {"отменён", "отменен", "cancelled", "canceled"}
+    )
+
+
+def _validate_income_account(db: Session, account_id: Optional[int]) -> None:
+    if account_id is None:
+        return
+    account = db.query(models.OrganizationAccount).filter(
+        models.OrganizationAccount.id == account_id
+    ).first()
+    if not account:
+        raise HTTPException(status_code=400, detail="Касса не найдена")
+
+
+def _reservation_stock_rows(db: Session, reservation_id: int):
+    return db.query(models.ReservationProduct).filter(
+        models.ReservationProduct.reservation_id == reservation_id
+    ).all()
+
+
+def _return_reservation_stock(db: Session, reservation: models.Reservation) -> None:
+    """Вернуть исчисляемые товары отменённой/удаляемой брони ровно один раз."""
+    if reservation.stock_returned:
+        return
+    for rp in _reservation_stock_rows(db, reservation.reservation_id):
+        product = db.query(models.Product).filter(
+            models.Product.id == rp.product_id
+        ).with_for_update().first()
+        if product and product.is_countable:
+            product.total_quantity = float(product.total_quantity or 0) + float(rp.quantity or 0)
+    reservation.stock_returned = True
+
+
+def _deduct_reservation_stock(db: Session, reservation: models.Reservation) -> None:
+    """Повторно списать товары при выходе брони из отмены."""
+    rows = _reservation_stock_rows(db, reservation.reservation_id)
+    products = {}
+    for rp in rows:
+        product = db.query(models.Product).filter(
+            models.Product.id == rp.product_id
+        ).with_for_update().first()
+        if product:
+            products[rp.product_id] = product
+    for rp in rows:
+        product = products.get(rp.product_id)
+        if not product or not product.is_countable:
+            continue
+        quantity = float(rp.quantity or 0)
+        if float(product.total_quantity or 0) + 1e-9 < quantity:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Недостаточно товара {product.name} на складе для восстановления брони",
+            )
+    for rp in rows:
+        product = products.get(rp.product_id)
+        if product and product.is_countable:
+            product.total_quantity = float(product.total_quantity or 0) - float(rp.quantity or 0)
+    reservation.stock_returned = False
 
 
 def _resolve_sale_price(item, product) -> float:
@@ -83,10 +150,14 @@ def check_overlap(db: Session, bath_id: int, start: datetime, end: datetime, exc
     cleaning_setting = db.query(models.Settings).filter(models.Settings.key == "cleaning_time_minutes").first()
     cleaning_minutes = cleaning_setting.value if cleaning_setting else 30
     
-    query = db.query(models.Reservation).filter(
+    query = db.query(models.Reservation).join(
+        models.ReservationStatus,
+        models.Reservation.status_id == models.ReservationStatus.id,
+    ).filter(
         models.Reservation.bath_id == bath_id,
         models.Reservation.start_datetime < end,
-        (models.Reservation.end_datetime + timedelta(minutes=cleaning_minutes)) > start
+        (models.Reservation.end_datetime + timedelta(minutes=cleaning_minutes)) > start,
+        ~func.lower(models.ReservationStatus.status_name).in_(["отменён", "отменен", "cancelled", "canceled"]),
     ).with_for_update(skip_locked=True)  # Блокировка для предотвращения race condition
     
     if exclude_id:
@@ -102,7 +173,7 @@ def get_reservations(
     bath_id: int = None,
     status: str = None,
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(require_permission('reservations:view'))
 ):
     query = db.query(models.Reservation).options(
         joinedload(models.Reservation.status_rel),
@@ -172,7 +243,7 @@ def create_reservation(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(require_permission('reservations:create', 'reservations:manage'))
 ):
     # 1. Проверяем, существует ли баня
     bath = db.query(models.Bath).filter(models.Bath.bath_id == reservation.bath_id).first()
@@ -230,10 +301,14 @@ def create_reservation(
     applied_promo_ids = [int(p.id) for p in applied_promos]
     promotion_discount = get_snapshot_discount(promo_snapshot)
 
+    initial_cancelled = _is_cancelled_status(db, reservation.status_id)
+    _validate_income_account(db, reservation.income_account_id)
+
     # 4. Проверяем пересечения уже с учётом бонусного времени
-    overlap = check_overlap(db, reservation.bath_id, start_dt, end_dt)
-    if overlap:
-        raise HTTPException(status_code=400, detail="Бронь пересекается с существующей")
+    if not initial_cancelled:
+        overlap = check_overlap(db, reservation.bath_id, start_dt, end_dt)
+        if overlap:
+            raise HTTPException(status_code=400, detail="Бронь пересекается с существующей")
 
     total_cost = max(0, bath_cost - promotion_discount)
 
@@ -274,6 +349,7 @@ def create_reservation(
         applied_promotion_id=applied_promo_ids[0] if applied_promo_ids else None,
         applied_promotion_ids=applied_promo_ids or None,
         promotion_snapshot=promo_snapshot,
+        stock_returned=initial_cancelled,
     )
     db.add(db_reservation)
     db.flush()
@@ -308,7 +384,7 @@ def create_reservation(
             product = db.query(models.Product).filter(models.Product.id == item.product_id).first()
             if not product:
                 raise HTTPException(status_code=400, detail=f"Товар с ID {item.product_id} не найден")
-            if product.is_countable:
+            if product.is_countable and not initial_cancelled:
                 if product.total_quantity < item.quantity:
                     raise HTTPException(status_code=400, detail=f"Недостаточно товара {product.name} на складе")
                 product.total_quantity -= item.quantity
@@ -430,7 +506,7 @@ def create_reservation(
 def get_reservation(
     id: int,
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(require_permission('reservations:view'))
 ):
     reservation = db.query(models.Reservation)\
         .options(
@@ -460,22 +536,20 @@ def update_reservation(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(require_permission('reservations:edit', 'reservations:manage'))
 ):
     # Debug logging
-    print(f"\n=== UPDATE RESERVATION REQUEST ===")
-    print(f"Reservation ID: {id}")
-    print(f"Update data: {reservation.model_dump(exclude_unset=True)}")
-    print(f"==================================\n")
-    
+    logger.info(f"\n=== UPDATE RESERVATION REQUEST ===")
+    logger.info(f"Reservation ID: {id}")
+    logger.info(f"Update data: {reservation.model_dump(exclude_unset=True)}")
+    logger.info(f"==================================\n")
     try:
         db_reservation = db.query(models.Reservation).filter(models.Reservation.reservation_id == id).first()
         if not db_reservation:
-            print(f"❌ Reservation {id} not found")
+            logger.info(f"❌ Reservation {id} not found")
             raise HTTPException(status_code=404, detail="Бронь не найдена")
         
-        print(f"✅ Found reservation: {db_reservation.client_name}")
-
+        logger.info(f"✅ Found reservation: {db_reservation.client_name}")
         # Сохраняем старые значения для сравнения
         old_status_id = db_reservation.status_id
         old_bath_id = db_reservation.bath_id
@@ -483,7 +557,7 @@ def update_reservation(
         old_end_datetime = db_reservation.end_datetime
         old_total_cost = float(db_reservation.total_cost or 0)
         old_income_account_id = db_reservation.income_account_id
-        print(f"Old values: status={old_status_id}, bath={old_bath_id}")
+        logger.info(f"Old values: status={old_status_id}, bath={old_bath_id}")
         old_status_obj = db.query(models.ReservationStatus).filter(
             models.ReservationStatus.id == old_status_id
         ).first()
@@ -497,12 +571,15 @@ def update_reservation(
             if key not in ['guests', 'status_id', 'products', 'start_datetime', 'end_datetime', 'income_account_id']:
                 if value is not None:
                     setattr(db_reservation, key, value)
-                    print(f"Updated {key} = {value}")
+                    logger.info(f"Updated {key} = {value}")
+        if "income_account_id" in update_data:
+            _validate_income_account(db, update_data["income_account_id"])
+            db_reservation.income_account_id = update_data["income_account_id"]
 
         # Обработка guests - используем переданное или оставляем текущее
         if reservation.guests is not None:
             db_reservation.guests = reservation.guests
-            print(f"Updated guests = {reservation.guests}")
+            logger.info(f"Updated guests = {reservation.guests}")
         current_guests = db_reservation.guests
 
         # Обработка status_id
@@ -510,14 +587,14 @@ def update_reservation(
         if reservation.status_id is not None:
             status_obj = db.query(models.ReservationStatus).filter(models.ReservationStatus.id == reservation.status_id).first()
             if not status_obj:
-                print(f"❌ Status {reservation.status_id} not found")
+                logger.info(f"❌ Status {reservation.status_id} not found")
                 raise HTTPException(status_code=400, detail=f"Статус с ID {reservation.status_id} не найден")
 
             # Проверяем откат из статуса "закрыт": разрешено только админам и директорам
             if reservation.status_id != old_status_id:
                 if old_status_name == "закрыт":
                     if not (current_user.is_admin or current_user.is_director):
-                        print(f"❌ User {current_user.user_id} cannot revert closed reservation {id}")
+                        logger.info(f"❌ User {current_user.user_id} cannot revert closed reservation {id}")
                         raise HTTPException(
                             status_code=403,
                             detail="Только администратор или директор может вернуть закрытую бронь в работу"
@@ -526,7 +603,7 @@ def update_reservation(
                     # на сумму закрытия, чтобы оборот в финансах не дублировался.
                     # Используем отрицательную сумму в realization_document; на витрине
                     # финансов такие записи отображаются как "расход".
-                    if old_income_account_id and old_total_cost > 0:
+                    if old_total_cost > 0:
                         reversal_doc = models.RealizationDocument(
                             date=date.today(),
                             reservation_id=id,
@@ -538,36 +615,35 @@ def update_reservation(
                             created_by_user_id=current_user.user_id,
                         )
                         db.add(reversal_doc)
-                        print("✅ Added reversal realization document for closed-status revert")
-
+                        logger.info("✅ Added reversal realization document for closed-status revert")
             db_reservation.status_id = reservation.status_id
-            print(f"Updated status_id = {reservation.status_id}")
-
+            logger.info(f"Updated status_id = {reservation.status_id}")
         # Закрытие обрабатываем после пересчёта товаров/склада (см. ниже)
         new_status_id = reservation.status_id if reservation.status_id is not None else old_status_id
         closing_now = (
             _is_closed_status(db, new_status_id) and old_status_id != new_status_id
         )
+        old_cancelled = _is_cancelled_status(db, old_status_id)
+        new_cancelled = _is_cancelled_status(db, new_status_id)
 
         # Обработка дат - используем текущие значения если не переданы новые
         start_dt = db_reservation.start_datetime
         end_dt = db_reservation.end_datetime
-        print(f"\nProcessing dates...")
-        print(f"Current start_dt: {start_dt}, end_dt: {end_dt}")
-
+        logger.info(f"\nProcessing dates...")
+        logger.info(f"Current start_dt: {start_dt}, end_dt: {end_dt}")
         if reservation.start_datetime:
             try:
                 start_dt = datetime.fromisoformat(reservation.start_datetime)
-                print(f"New start_dt: {start_dt}")
+                logger.info(f"New start_dt: {start_dt}")
             except ValueError:
-                print(f"❌ Invalid start_datetime format: {reservation.start_datetime}")
+                logger.info(f"❌ Invalid start_datetime format: {reservation.start_datetime}")
                 raise HTTPException(status_code=400, detail="Неверный формат даты начала")
         if reservation.end_datetime:
             try:
                 end_dt = datetime.fromisoformat(reservation.end_datetime)
-                print(f"New end_dt: {end_dt}")
+                logger.info(f"New end_dt: {end_dt}")
             except ValueError:
-                print(f"❌ Invalid end_datetime format: {reservation.end_datetime}")
+                logger.info(f"❌ Invalid end_datetime format: {reservation.end_datetime}")
                 raise HTTPException(status_code=400, detail="Неверный формат даты окончания")
 
         should_recalc = bool(
@@ -581,9 +657,9 @@ def update_reservation(
 
         # Проверяем даты только если они были изменены или это не обновление статуса
         if reservation.start_datetime or reservation.end_datetime or not reservation.status_id or should_recalc:
-            print(f"Validating dates: {start_dt} < {end_dt}")
+            logger.info(f"Validating dates: {start_dt} < {end_dt}")
             if start_dt >= end_dt:
-                print(f"❌ End time must be after start time")
+                logger.info(f"❌ End time must be after start time")
                 raise HTTPException(status_code=400, detail="Время окончания должно быть позже начала")
 
             bath = db.query(models.Bath).filter(models.Bath.bath_id == db_reservation.bath_id).first()
@@ -695,7 +771,7 @@ def update_reservation(
                 old_qty_map = {rp.product_id: rp.quantity for rp in old_rows}
                 new_qty_map = {item.product_id: item.quantity for item in effective_products}
                 affected_ids = set(old_qty_map) | set(new_qty_map)
-                if affected_ids:
+                if affected_ids and not old_cancelled:
                     products_for_stock = db.query(models.Product).filter(
                         models.Product.id.in_(affected_ids)
                     ).all()
@@ -729,8 +805,7 @@ def update_reservation(
                         quantity=item.quantity,
                         sale_price=_resolve_sale_price(item, product),
                     ))
-                print(f"✅ Products and promotion updated")
-
+                logger.info(f"✅ Products and promotion updated")
         # Старый блок обновления товаров без акций — пропущен (обработан выше)
 
         current_prepayment = db_reservation.prepayment or 0
@@ -738,6 +813,15 @@ def update_reservation(
             raise HTTPException(status_code=400, detail="Предоплата не может быть отрицательной")
         if db_reservation.total_cost > 0 and current_prepayment > db_reservation.total_cost:
             raise HTTPException(status_code=400, detail="Предоплата не может превышать сумму брони")
+
+        # Смена отмены выполняется после актуализации состава брони.
+        # Активная бронь держит товары списанными; отменённая — нет.
+        if old_cancelled != new_cancelled:
+            db.flush()
+            if new_cancelled:
+                _return_reservation_stock(db, db_reservation)
+            else:
+                _deduct_reservation_stock(db, db_reservation)
 
         # Документ реализации после актуализации товаров и склада
         # (списание уже сделано при создании/редактировании брони)
@@ -769,13 +853,11 @@ def update_reservation(
                         quantity=rp.quantity,
                         price=_resolve_sale_price(rp, product),
                     ))
-            print("✅ Realization document created on close")
-
-        print(f"\nCommitting to database...")
+            logger.info("✅ Realization document created on close")
+        logger.info(f"\nCommitting to database...")
         db.commit()
         db.refresh(db_reservation)
-        print(f"✅ Reservation {id} updated successfully\n")
-
+        logger.info(f"✅ Reservation {id} updated successfully\n")
         # === ФОРМИРУЕМ ОТВЕТ ВРУЧНУЮ ===
         # Всегда получаем актуальные товары из базы
         response_products = []
@@ -875,10 +957,10 @@ def update_reservation(
         raise
     except Exception as e:
         # Catch any other unexpected errors
-        print(f"\n❌ Unexpected error updating reservation {id}:")
-        print(f"Error: {e}")
+        logger.info(f"\n❌ Unexpected error updating reservation {id}:")
+        logger.info(f"Error: {e}")
         import traceback
-        traceback.print_exc()
+        logger.exception("Unexpected error")
         raise HTTPException(status_code=500, detail=f"Внутренняя ошибка сервера: {str(e)}")
 
 
@@ -888,7 +970,7 @@ def delete_reservation(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(require_permission('reservations:delete', 'reservations:manage'))
 ):
     reservation = db.query(models.Reservation).filter(models.Reservation.reservation_id == id).first()
     if not reservation:
@@ -914,11 +996,25 @@ def delete_reservation(
         "status_id": reservation.status_id,
     }
 
-    # === ВОЗВРАТ ТОВАРОВ НА СКЛАД ДО УДАЛЕНИЯ (только исчисляемые) ===
-    for rp in reservation.reservation_products:
-        product = db.query(models.Product).filter(models.Product.id == rp.product_id).first()
-        if product and product.is_countable:
-            product.total_quantity += rp.quantity
+    has_realization = db.query(models.RealizationDocument).filter(
+        models.RealizationDocument.reservation_id == id
+    ).first()
+    if has_realization or _is_closed_status(db, reservation.status_id):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Нельзя удалить бронь с финансовым документом реализации. "
+                "Сначала верните её в работу или отмените через смену статуса — так сохранится финансовая история."
+            ),
+        )
+
+    # Отвязываем заявки с сайта, чтобы не потерять их из-за FK.
+    linked_bookings = db.query(models.Booking).filter(models.Booking.reservation_id == id).all()
+    for booking in linked_bookings:
+        booking.reservation_id = None
+
+    # Товары возвращаются максимум один раз; для уже отменённой брони флаг предотвращает двойной возврат.
+    _return_reservation_stock(db, reservation)
 
     db.delete(reservation)
     db.commit()

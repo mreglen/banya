@@ -1,13 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks, Request
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 from app.database import get_db, SessionLocal
-from app.models import User, Role
+from app.models import User, Role, UserSession
 from app.schemas import UserCreate, UserUpdate, UserResponse
 from app.security import hash_password
 from app.phone_utils import normalize_phone
 from app.audit_logger import log_action, get_client_ip
 from app.auth import get_current_user
+from app.security import require_admin
 
 router = APIRouter(prefix="/admin/company/users", tags=["Users"])
 
@@ -21,18 +23,28 @@ def _user_contact_label(email: Optional[str], phone: Optional[str] = None) -> st
 
 
 @router.get("/", response_model=List[UserResponse])
-def get_users(db: Session = Depends(get_db)):
-    # Исключаем администраторов из списка (is_admin=true)
+def get_users(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin()),
+):
+    # Показываем всех живых сотрудников, включая администраторов; удалённые скрыты.
     return db.query(User).options(
         joinedload(User.role_rel).joinedload(Role.permissions)
-    ).filter(User.is_admin == False).all()
+    ).filter(User.deleted_at.is_(None)).all()
 
 
 @router.get("/{user_id}", response_model=UserResponse)
-def get_user(user_id: int, db: Session = Depends(get_db)):
+def get_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin()),
+):
     user = db.query(User).options(
         joinedload(User.role_rel).joinedload(Role.permissions)
-    ).filter(User.user_id == user_id).first()
+    ).filter(
+        User.user_id == user_id,
+        User.deleted_at.is_(None),
+    ).first()
     if not user:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
     return user
@@ -44,7 +56,7 @@ def create_user(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin())
 ):
     # Нормализация телефона
     normalized_phone = normalize_phone(user_data.phone)
@@ -117,11 +129,16 @@ def update_user(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin())
 ):
-    db_user = db.query(User).filter(User.user_id == user_id).first()
+    db_user = db.query(User).filter(
+        User.user_id == user_id,
+        User.deleted_at.is_(None),
+    ).first()
     if not db_user:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
+    was_admin = bool(db_user.is_admin)
+    was_active = bool(db_user.is_active)
 
     # Если обновляется роль — проверить её существование
     if user_data.role_id is not None:
@@ -160,6 +177,24 @@ def update_user(
             detail="Для сотрудника без супердоступа роль обязательна"
         )
 
+    if user_id == current_user.user_id and (not db_user.is_admin or not db_user.is_active):
+        raise HTTPException(
+            status_code=400,
+            detail="Нельзя снять права или деактивировать собственный аккаунт"
+        )
+    if was_admin and was_active and (not db_user.is_admin or not db_user.is_active):
+        other_admins = db.query(User).filter(
+            User.user_id != user_id,
+            User.is_admin == True,
+            User.is_active == True,
+            User.deleted_at.is_(None),
+        ).count()
+        if other_admins == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Нельзя оставить систему без активного администратора"
+            )
+
     db.commit()
     db.refresh(db_user)
 
@@ -190,18 +225,38 @@ def delete_user(
     background_tasks: BackgroundTasks,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin())
 ):
-    db_user = db.query(User).filter(User.user_id == user_id).first()
+    db_user = db.query(User).filter(
+        User.user_id == user_id,
+        User.deleted_at.is_(None),
+    ).first()
     if not db_user:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
-    
+    if user_id == current_user.user_id:
+        raise HTTPException(status_code=400, detail="Нельзя удалить собственный аккаунт")
+    if db_user.is_admin:
+        other_admins = db.query(User).filter(
+            User.user_id != user_id,
+            User.is_admin == True,
+            User.is_active == True,
+            User.deleted_at.is_(None),
+        ).count()
+        if other_admins == 0:
+            raise HTTPException(status_code=400, detail="Нельзя удалить последнего активного администратора")
+
     # Сохраняем информацию перед удалением для логирования
     user_email = db_user.email
     user_full_name = db_user.full_name
     user_phone = db_user.phone
-    
-    db.delete(db_user)
+
+    # Мягкое удаление: бизнес-документы и аудит сохраняют автора, FK не разрушаются.
+    db_user.deleted_at = datetime.now(timezone.utc)
+    db_user.is_active = False
+    db.query(UserSession).filter(
+        UserSession.user_id == user_id,
+        UserSession.is_active == True,
+    ).update({"is_active": False}, synchronize_session=False)
     db.commit()
 
     # Асинхронное логирование удаления пользователя с детальной информацией

@@ -27,8 +27,6 @@ function AdminLogin() {
     setLoading(true);
 
     try {
-      console.log('\n=== LOGIN ATTEMPT ===');
-      console.log('Email/Phone:', formData.emailOrPhone);
       
       // Always use login-with-remember endpoint for persistent sessions
       const loginEndpoint = 'login-with-remember';
@@ -37,15 +35,10 @@ function AdminLogin() {
       const response = await login({ ...formData, endpoint: loginEndpoint });
       const { access_token, refresh_token, expires_in, remember_me: isRememberMe } = response.data;
       
-      console.log('✅ Login successful');
-      console.log('Token expires in:', expires_in, 'seconds');
-      console.log('Persistent session:', isRememberMe);
 
       // 2. Получаем профиль пользователя
-      console.log('\n=== FETCHING PROFILE ===');
       const profileRes = await getProfile();
       const user = profileRes.data;
-      console.log('✅ Profile loaded:', user);
 
       // 3. Сохраняем в Redux и localStorage
       dispatch(setCredentials({ access_token, user }));
@@ -57,7 +50,6 @@ function AdminLogin() {
       localStorage.setItem('session_expires_at', Date.now() + (expires_in * 1000));
       localStorage.setItem('remember_me', 'true'); // Always persistent
       
-      console.log('\n✅ Navigation to admin panel...\n');
       toast.success(`Добро пожаловать, ${user.first_name || 'Администратор'}!`);
       const isMobile = window.matchMedia('(max-width: 767px)').matches;
       navigate(isMobile ? MOBILE_HOME_PATH : '/admin');

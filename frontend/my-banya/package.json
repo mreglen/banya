@@ -51,5 +51,21 @@
     "autoprefixer": "^10.4.21",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.17"
+  },
+  "jest": {
+    "moduleNameMapper": {
+      "^@standard-schema/utils$": "<rootDir>/node_modules/@standard-schema/utils/dist/index.cjs",
+      "^react-router-dom$": "<rootDir>/node_modules/react-router-dom/dist/index.js",
+      "^react-router/dom$": "<rootDir>/node_modules/react-router/dist/development/dom-export.js",
+      "^react-router$": "<rootDir>/node_modules/react-router/dist/development/index.js",
+      "^swiper/react$": "<rootDir>/node_modules/swiper/swiper-react.mjs",
+      "^swiper/modules$": "<rootDir>/node_modules/swiper/modules/index.mjs",
+      "^swiper/css$": "<rootDir>/node_modules/swiper/swiper-bundle.css",
+      "^swiper/css/navigation$": "<rootDir>/node_modules/swiper/modules/navigation.css",
+      "^swiper/css/pagination$": "<rootDir>/node_modules/swiper/modules/pagination.css"
+    },
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(@standard-schema/utils|swiper)/)"
+    ]
   }
 }

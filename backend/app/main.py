@@ -8,8 +8,17 @@ from app.routers import audit_logs
 from app.routers.seo import router as seo_router
 from fastapi.middleware.cors import CORSMiddleware
 import os
+import sys
 from pathlib import Path
 from sqlalchemy import text
+
+# Windows-консоль по умолчанию в cp1251 — debug-print с юникод-символами
+# ронял запросы целиком (UnicodeEncodeError внутри хендлеров)
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
@@ -476,6 +485,27 @@ with engine.begin() as connection:
             """
         )
     )
+    # Совместимость старых granular-прав и новых manage-прав: справочник должен содержать оба набора.
+    connection.execute(
+        text(
+            """
+            INSERT INTO permissions (code, name, category)
+            SELECT v.code, v.name, v.category
+            FROM (VALUES
+                ('reservations:create', 'Создание бронирований', 'reservations'),
+                ('reservations:edit', 'Редактирование бронирований', 'reservations'),
+                ('reservations:delete', 'Удаление бронирований', 'reservations'),
+                ('reservations:manage', 'Управление бронированиями', 'reservations'),
+                ('bookings:manage', 'Управление заявками', 'bookings'),
+                ('documents:create', 'Создание документов', 'documents'),
+                ('documents:edit', 'Редактирование документов', 'documents'),
+                ('documents:delete', 'Удаление документов', 'documents'),
+                ('documents:manage', 'Управление документами', 'documents')
+            ) AS v(code, name, category)
+            WHERE NOT EXISTS (SELECT 1 FROM permissions p WHERE p.code = v.code)
+            """
+        )
+    )
 
     # === Переработка склада: авторство и дробные количества ===
     connection.execute(
@@ -649,7 +679,98 @@ with engine.begin() as connection:
         )
     )
 
-app = FastAPI(title='Бани')
+    # Refresh-сессии: remember_me сохраняется явно, expires_at означает срок refresh-token.
+    connection.execute(
+        text(
+            """
+            ALTER TABLE user_sessions
+            ADD COLUMN IF NOT EXISTS remember_me BOOLEAN NOT NULL DEFAULT FALSE
+            """
+        )
+    )
+    # Одноразовая идемпотентная поправка legacy-сессий: раньше expires_at был сроком access-token.
+    connection.execute(
+        text(
+            """
+            UPDATE user_sessions
+            SET remember_me = TRUE
+            WHERE expires_at - created_at > INTERVAL '1 day'
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            UPDATE user_sessions
+            SET expires_at = created_at + INTERVAL '37 days'
+            WHERE remember_me = TRUE
+              AND expires_at < created_at + INTERVAL '31 days'
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            UPDATE user_sessions
+            SET expires_at = created_at + INTERVAL '7 days'
+            WHERE remember_me = FALSE
+              AND expires_at < created_at + INTERVAL '2 days'
+            """
+        )
+    )
+
+    # Мягкое удаление сотрудников и идемпотентный учёт возврата товаров по отменённым броням.
+    connection.execute(
+        text(
+            """
+            ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE reservations
+            ADD COLUMN IF NOT EXISTS stock_returned BOOLEAN NOT NULL DEFAULT FALSE
+            """
+        )
+    )
+    # Исправление накопленных расхождений: старые отменённые брони не возвращали товар.
+    # Флаг stock_returned делает корректировку одноразовой и защищает от повторного возврата.
+    connection.execute(
+        text(
+            """
+            UPDATE products p
+            SET total_quantity = COALESCE(p.total_quantity, 0) + correction.qty
+            FROM (
+                SELECT rp.product_id, SUM(rp.quantity) AS qty
+                FROM reservation_products rp
+                JOIN reservations r ON r.reservation_id = rp.reservation_id
+                JOIN reservation_status rs ON rs.id = r.status_id
+                WHERE lower(rs.status_name) IN ('отменён', 'отменен', 'cancelled', 'canceled')
+                  AND r.stock_returned = FALSE
+                GROUP BY rp.product_id
+            ) correction
+            WHERE p.id = correction.product_id
+              AND p.is_countable = TRUE
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            UPDATE reservations r
+            SET stock_returned = TRUE
+            FROM reservation_status rs
+            WHERE rs.id = r.status_id
+              AND lower(rs.status_name) IN ('отменён', 'отменен', 'cancelled', 'canceled')
+              AND r.stock_returned = FALSE
+            """
+        )
+    )
+
+app = FastAPI(title='Бани', redirect_slashes=False)
 
 # Add middleware to increase body size limit
 app.add_middleware(MaxBodySizeMiddleware)

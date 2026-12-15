@@ -4,12 +4,16 @@ from typing import List
 from app.database import get_db
 from app.models import PagePermission, Role
 from app.schemas import PagePermissionOut, PagePermissionUpdate
+from app.security import require_admin
 
 router = APIRouter(prefix="/admin/permissions", tags=["Page Permissions"])
 
 
 @router.get("/", response_model=List[PagePermissionOut])
-def get_all_permissions(db: Session = Depends(get_db)):
+def get_all_permissions(
+    db: Session = Depends(get_db),
+    current_user = Depends(require_admin()),
+):
     """
     Получить все правила доступа (пути + разрешённые роли).
     """
@@ -17,7 +21,12 @@ def get_all_permissions(db: Session = Depends(get_db)):
 
 
 @router.put("/{permission_id}", response_model=PagePermissionOut)
-def update_permission(permission_id: int, permission_data: PagePermissionUpdate, db: Session = Depends(get_db)):
+def update_permission(
+    permission_id: int,
+    permission_data: PagePermissionUpdate,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_admin()),
+):
     """
     Обновить список разрешённых ролей для указанного пути.
     """

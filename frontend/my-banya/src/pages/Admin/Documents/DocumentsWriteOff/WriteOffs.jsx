@@ -13,7 +13,8 @@ import { toast } from 'react-hot-toast';
 function WriteOffs() {
   const navigate = useNavigate();
   const hasAccess = useHasAccess();
-  const canManage = hasAccess('documents:manage');
+  const canCreate = hasAccess(['documents:create', 'documents:manage']);
+  const canManage = hasAccess(['documents:edit', 'documents:manage']);
 
   const {
     data: documents = [],
@@ -95,7 +96,7 @@ function WriteOffs() {
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
           <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Списания</h1>
-          {canManage && (
+          {canCreate && (
             <button
               onClick={() => navigate('/admin/documents/writeoff/new')}
               className="bg-orange-600 hover:bg-orange-700 text-white px-4 py-2 sm:px-6 sm:py-3 rounded-lg sm:rounded-xl font-medium shadow transition flex items-center justify-center gap-2"
@@ -111,7 +112,7 @@ function WriteOffs() {
         {sortedDocs.length === 0 ? (
           <div className="bg-white rounded-xl sm:rounded-2xl shadow p-6 sm:p-12 text-center">
             <p className="text-gray-500 text-base sm:text-lg">Пока нет списаний</p>
-            {canManage && (
+            {canCreate && (
               <button
                 onClick={() => navigate('/admin/documents/writeoff/new')}
                 className="mt-4 text-orange-600 hover:text-orange-800 font-medium text-sm"

@@ -53,7 +53,7 @@ def create_session_tokens(
     
     # Create access token
     access_token = create_access_token(
-        data={"sub": str(user_id)},
+        data={"sub": str(user_id), "jti": os.urandom(16).hex()},
         expires_delta=expires_delta
     )
     
@@ -73,7 +73,10 @@ def create_session_tokens(
     access_token_hash = hash_token(access_token)
     refresh_token_hash = hash_token(refresh_token)
     
-    # Create session in database
+    # Сессия в БД описывает refresh-сессию, а не короткий access-token.
+    # Срок access-token уже проверяется подписью/exp JWT; expires_at здесь
+    # должен совпадать со сроком refresh-token, иначе refresh после expiry access
+    # всегда считается протухшим.
     now = datetime.now(timezone.utc)
     session = models.UserSession(
         user_id=user_id,
@@ -82,7 +85,8 @@ def create_session_tokens(
         ip_address=ip_address,
         user_agent=user_agent,
         device_info=device_info,
-        expires_at=now + expires_delta
+        expires_at=now + refresh_expires_delta,
+        remember_me=remember_me,
     )
     
     db.add(session)

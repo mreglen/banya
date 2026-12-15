@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app import database, models, schemas
 from app.auth import get_current_user
+from app.security import require_permission
 
 
 router = APIRouter(prefix="/finance", tags=["finance"])
@@ -49,7 +50,7 @@ def _resolve_period(
 def get_accounts(
     active_only: bool = Query(False),
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(require_permission('finance:view')),
 ):
     query = db.query(models.OrganizationAccount)
     if active_only:
@@ -112,7 +113,7 @@ def get_operations(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=500),
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(require_permission('finance:view')),
 ):
     period_start, period_end = _resolve_period(period, date_from, date_to)
     operations = []
@@ -221,7 +222,7 @@ def get_summary(
     date_to: Optional[date] = None,
     account_id: Optional[int] = None,
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(require_permission('finance:view')),
 ):
     period_start, period_end = _resolve_period(period, date_from, date_to)
 
@@ -278,7 +279,7 @@ def get_operation_detail(
     source: str,
     operation_id: int,
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(require_permission('finance:view')),
 ):
     if source == "entrance":
         row = (
@@ -385,7 +386,7 @@ def get_operation_detail(
 @router.get("/accounts/balances")
 def get_account_balances(
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(require_permission('finance:view')),
 ):
     """Текущий баланс каждой кассы: приходы минус расходы за всё время."""
     accounts = db.query(models.OrganizationAccount).filter(
@@ -473,10 +474,18 @@ def get_account_balances(
 def create_manual_operation(
     payload: schemas.ManualFinanceOperationCreate,
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(require_permission('finance:manage')),
 ):
     if payload.amount <= 0:
         raise HTTPException(status_code=400, detail="Сумма должна быть больше 0")
+    if payload.account_id is not None:
+        account = db.query(models.OrganizationAccount).filter(
+            models.OrganizationAccount.id == payload.account_id
+        ).first()
+        if not account:
+            raise HTTPException(status_code=400, detail="Касса не найдена")
+        if not account.is_active:
+            raise HTTPException(status_code=400, detail="Касса неактивна")
     row = models.ManualFinanceOperation(
         date=payload.date or date.today(),
         operation_type=payload.operation_type,
@@ -496,7 +505,7 @@ def create_manual_operation(
 def delete_manual_operation(
     operation_id: int,
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(check_admin_or_director),
+    current_user: models.User = Depends(require_permission('finance:manage')),
 ):
     row = db.query(models.ManualFinanceOperation).filter(
         models.ManualFinanceOperation.id == operation_id

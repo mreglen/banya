@@ -173,7 +173,6 @@ function UserForm() {
           role_id: form.role_id ? Number(form.role_id) : null,
         };
         if (!payload.password) delete payload.password;
-        console.log('📤 Updating user payload:', payload);
         await updateUser({ user_id: Number(id), ...payload }).unwrap();
       } else {
         const payload = {
@@ -183,7 +182,6 @@ function UserForm() {
           role_id: form.role_id ? Number(form.role_id) : null,
           birth_date: birth_date || null,
         };
-        console.log('📤 Creating user payload:', payload);
         await createUser(payload).unwrap();
         const returnTo = location.state?.fromDocument?.returnTo;
         if (returnTo) {
@@ -399,6 +397,12 @@ function UserForm() {
                 ? 'Права доступа назначаются через роль.'
                 : 'Для администратора или директора роль можно не назначать.'}
             </p>
+            {roleRequired && !isLoadingRoles && roles.length === 0 && (
+              <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                В системе пока нет ни одной роли. Сначала создайте роль в разделе
+                «Администратор → Роли», затем вернитесь к созданию сотрудника.
+              </div>
+            )}
           </div>
 
           <div className="flex space-x-4 pt-4">

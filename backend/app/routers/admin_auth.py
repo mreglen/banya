@@ -187,13 +187,19 @@ def refresh_token(
                 detail="Session expired"
             )
         
+        user = db.query(models.User).filter(models.User.user_id == int(user_id)).first()
+        if not user or not user.is_active:
+            session.is_active = False
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not found or inactive"
+            )
+
         # Get client info
         ip_address = request.client.host if request.client else None
         user_agent = request.headers.get("user-agent", None)
-        
-        # Determine if this was a remember_me session
-        # Check if original session was > 24 hours (indicates remember_me)
-        is_remember_me = (session.expires_at - session.created_at).total_seconds() > 86400
+        is_remember_me = bool(getattr(session, "remember_me", False))
         
         # Create new session tokens
         new_tokens = auth.create_session_tokens(

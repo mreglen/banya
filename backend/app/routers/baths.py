@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.orm.attributes import flag_modified
@@ -14,6 +15,8 @@ from app.image_utils import process_image_to_webp
 from app.slug_utils import generate_slug, make_unique_slug
 from app.promotion_utils import serialize_promotion_brief, load_incompatibility_map
 from app.pricing_utils import validate_time_tariffs, sync_flat_costs_from_tariffs
+from app.security import require_permission
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/baths", tags=["baths"])
 
@@ -136,7 +139,8 @@ def _reload_and_serialize_bath(db: Session, bath_id: int) -> dict:
 @router.post("/", response_model=BathOut, status_code=201)
 def create_bath(
     bath: BathCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(require_permission('baths:manage')),
 ):
     # Генерируем slug из названия
     base_slug = generate_slug(bath.name)
@@ -192,7 +196,8 @@ def create_bath(
 def update_bath(
     bath_id: int,
     bath_update: BathUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(require_permission('baths:manage')),
 ):
     db_bath = db.query(Bath).filter(Bath.bath_id == bath_id).first()
     if not db_bath:
@@ -261,7 +266,11 @@ def update_bath(
 
 
 @router.delete("/{bath_id}", status_code=204)
-def delete_bath(bath_id: int, db: Session = Depends(get_db)):
+def delete_bath(
+    bath_id: int,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_permission('baths:manage')),
+):
     db_bath = db.query(Bath).filter(Bath.bath_id == bath_id).first()
     if not db_bath:
         raise HTTPException(status_code=404, detail="Баня не найдена")
@@ -281,7 +290,8 @@ def delete_bath(bath_id: int, db: Session = Depends(get_db)):
 def delete_bath_photo(
     bath_id: int,
     photo_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(require_permission('baths:manage')),
 ):
     # Find the photo
     db_photo = db.query(Photo).filter(
@@ -298,8 +308,7 @@ def delete_bath_photo(
         if filepath.exists():
             filepath.unlink()
     except Exception as e:
-        print(f"Warning: Could not delete file {db_photo.image_url}: {e}")
-    
+        logger.info(f"Warning: Could not delete file {db_photo.image_url}: {e}")
     # Delete from database
     db.delete(db_photo)
     db.commit()
@@ -327,7 +336,8 @@ def _is_video_upload(file: UploadFile) -> bool:
 async def upload_bath_photos(
     bath_id: int,
     files: List[UploadFile] = File(...),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(require_permission('baths:manage')),
 ):
     db_bath = db.query(Bath).filter(Bath.bath_id == bath_id).first()
     if not db_bath:

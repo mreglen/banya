@@ -130,10 +130,13 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
   const today = formatLocalYmd(new Date());
   const currentUser = useSelector((state) => state.auth?.user);
   const permissionCodes = new Set((currentUser?.permissions || []).map((p) => p.code));
+  const requiredCodes = isEditing
+    ? ['reservations:edit', 'reservations:manage']
+    : ['reservations:create', 'reservations:manage'];
   const canManageReservation = Boolean(
     currentUser?.is_admin ||
     currentUser?.is_director ||
-    permissionCodes.has('reservations:manage')
+    requiredCodes.some((code) => permissionCodes.has(code))
   );
   const isClosedBooking =
     isEditing && String(booking?.status || '').trim().toLowerCase() === 'закрыт';
@@ -770,7 +773,6 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
       showToast('Недостаточно прав для управления бронированием', 'error');
       return;
     }
-    console.log('🔵 Form submitted');
 
     // Сбрасываем предыдущие ошибки
     setValidationErrors({});
@@ -791,7 +793,6 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
     const { endDate, endHm } = computeEndDateTime(formData.date, formData.start_time, dh);
     const start_datetime = toLocalIsoWithOffset(formData.date, formData.start_time);
     const end_datetime = toLocalIsoWithOffset(endDate, endHm);
-    console.log('🟡 Datetime:', { start_datetime, end_datetime });
 
     // Нормализуем телефон перед отправкой
     let normalizedPhone = formData.client_phone;
@@ -835,10 +836,8 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
       promotion_ids: selectedPromotionIds.map(Number),
     };
 
-    console.log('🟢 Payload:', payload);
 
     try {
-      console.log('🚀 Sending request...');
       if (isEditing) {
         await updateReservation({
           id: booking.reservation_id,
@@ -854,7 +853,6 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
         }
       } else {
         const createdReservation = await createReservation(payload).unwrap();
-        console.log('✅ Reservation created successfully');
         showToast('Бронь успешно создана', 'success');
         setTimeout(() => {
           if (onCreateSuccess) {

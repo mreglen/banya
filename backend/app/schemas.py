@@ -1,7 +1,7 @@
 from pydantic import BaseModel, field_validator
-from datetime import datetime
+from datetime import datetime, date
+import datetime as dt_module
 from typing import Optional, List, Literal, Dict, Any
-from datetime import date
 
 from app.phone_utils import normalize_phone, format_phone
 
@@ -298,7 +298,7 @@ class OrganizationAccountOut(OrganizationAccountBase):
 
 
 class ManualFinanceOperationCreate(BaseModel):
-    date: Optional[date] = None
+    date: Optional[dt_module.date] = None
     operation_type: Literal["income", "expense"]
     amount: float
     category: str = ""
@@ -344,7 +344,7 @@ class UserCreate(BaseModel):
     phone: str
     password: str
     full_name: str
-    birth_date: Optional[date] = None
+    birth_date: Optional[dt_module.date] = None
     is_admin: bool = False
     is_director: bool = False
     role_id: Optional[int] = None
@@ -363,7 +363,7 @@ class UserUpdate(BaseModel):
     phone: Optional[str] = None
     password: Optional[str] = None  # если передан — меняется
     full_name: Optional[str] = None
-    birth_date: Optional[date] = None
+    birth_date: Optional[dt_module.date] = None
     is_admin: Optional[bool] = None
     is_director: Optional[bool] = None
     role_id: Optional[int] = None
@@ -597,7 +597,7 @@ class EntranceDocumentCreate(EntranceDocumentBase):
     items: List[EntranceDocumentItemCreate]
 
 class EntranceReceiveCreate(BaseModel):
-    date: Optional[date] = None
+    date: Optional[dt_module.date] = None
     account_id: Optional[int] = None
     comment: Optional[str] = None
     responsible_name: Optional[str] = None
@@ -635,7 +635,7 @@ class WriteOffDocumentItemRead(WriteOffDocumentItemBase):
         from_attributes = True
 
 class WriteOffDocumentCreate(BaseModel):
-    date: Optional[date] = None
+    date: Optional[dt_module.date] = None
     reason: str = "other"
     comment: Optional[str] = None
     items: List[WriteOffDocumentItemCreate]
@@ -706,13 +706,13 @@ class ProductRequestItemRead(ProductRequestItemBase):
 
 
 class ProductRequestCreate(BaseModel):
-    date: Optional[date] = None
+    date: Optional[dt_module.date] = None
     comment: Optional[str] = None
     items: List[ProductRequestItemCreate]
 
 
 class ProductRequestUpdate(BaseModel):
-    date: Optional[date] = None
+    date: Optional[dt_module.date] = None
     comment: Optional[str] = None
     items: List[ProductRequestItemCreate]
 

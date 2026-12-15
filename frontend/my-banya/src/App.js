@@ -20,6 +20,7 @@ import PrivateRoute from './components/PrivateRoute';
 import Admin from './pages/Admin/Admin';
 import AdminMobileHomeRedirect from './components/Admin/AdminMobileHomeRedirect';
 import RoleBasedRoute from './pages/Admin/Company/RoleBasedRoute/RoleBasedRoute';
+import { MOBILE_HOME_PATH } from './config/adminNavConfig';
 import { Toaster } from 'react-hot-toast';
 
 const AdminReservations = lazy(() => import('./pages/Admin/Reservations/AdminReservationsNew'));
@@ -74,7 +75,7 @@ function AppWithLayout() {
 
   useEffect(() => {
     if (isPwaStandalone() && location.pathname === '/') {
-      navigate('/admin/documents/realization', { replace: true });
+      navigate(MOBILE_HOME_PATH, { replace: true });
     }
   }, [location.pathname, navigate]);
 
@@ -168,16 +169,16 @@ function AppWithLayout() {
           <Route path="baths/edit/:id" element={withAdminSuspense(<RoleBasedRoute requiredPermission="baths:manage"><BathForm /></RoleBasedRoute>)} />
           <Route path="promotions" element={withAdminSuspense(<RoleBasedRoute requiredPermission="promotions:view"><Promotions /></RoleBasedRoute>)} />
           <Route path="documents/entrance" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><DocumentEntrance /></RoleBasedRoute>)} />
-          <Route path="documents/entrance/receive" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:manage"><ReceiveEntrance /></RoleBasedRoute>)} />
+          <Route path="documents/entrance/receive" element={withAdminSuspense(<RoleBasedRoute requiredPermission={["documents:create", "documents:manage"]}><ReceiveEntrance /></RoleBasedRoute>)} />
           <Route path="documents/entrance/drafts" element={<Navigate to="/admin/documents/entrance" replace />} />
           <Route path="documents/entrance/add" element={<Navigate to="/admin/documents/entrance/receive" replace />} />
           <Route path="documents/entrance/edit/:id" element={<Navigate to="/admin/documents/entrance" replace />} />
           <Route path="documents/product-requests" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><ProductRequestsList /></RoleBasedRoute>)} />
-          <Route path="documents/product-requests/add" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:manage"><AddProductRequest /></RoleBasedRoute>)} />
-          <Route path="documents/product-requests/edit/:id" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:manage"><AddProductRequest /></RoleBasedRoute>)} />
+          <Route path="documents/product-requests/add" element={withAdminSuspense(<RoleBasedRoute requiredPermission={["documents:create", "documents:manage"]}><AddProductRequest /></RoleBasedRoute>)} />
+          <Route path="documents/product-requests/edit/:id" element={withAdminSuspense(<RoleBasedRoute requiredPermission={["documents:edit", "documents:manage"]}><AddProductRequest /></RoleBasedRoute>)} />
           <Route path="documents/product-requests/:id" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><ProductRequestReview /></RoleBasedRoute>)} />
           <Route path="documents/writeoff" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><WriteOffs /></RoleBasedRoute>)} />
-          <Route path="documents/writeoff/new" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:manage"><WriteOffCreate /></RoleBasedRoute>)} />
+          <Route path="documents/writeoff/new" element={withAdminSuspense(<RoleBasedRoute requiredPermission={["documents:create", "documents:manage"]}><WriteOffCreate /></RoleBasedRoute>)} />
           <Route path="documents/realization" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><DocumentsRealization /></RoleBasedRoute>)} />          <Route path="company/user" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="staff:view"><Users /></RoleBasedRoute>)} />
           <Route path="company/user/edit/:id" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="staff:manage"><UserForm /></RoleBasedRoute>)} />
           <Route path="company/user/add" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="staff:manage"><UserForm /></RoleBasedRoute>)} />          <Route path="company/organization" element={withAdminSuspense(<RoleBasedRoute adminOnly><Organization /></RoleBasedRoute>)} />

@@ -2,10 +2,12 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from datetime import datetime, timedelta, timezone
 from typing import List
 
 from app import models, schemas, database
+from app.security import require_permission
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 
@@ -32,10 +34,15 @@ def get_booking_availability(
 
     reservations = (
         db.query(models.Reservation)
+        .join(
+            models.ReservationStatus,
+            models.Reservation.status_id == models.ReservationStatus.id,
+        )
         .filter(
             models.Reservation.bath_id == bath_id,
             models.Reservation.start_datetime < end_date,
             models.Reservation.end_datetime > start_date,
+            ~func.lower(models.ReservationStatus.status_name).in_(["отменён", "отменен", "cancelled", "canceled"]),
         )
         .all()
     )
@@ -62,6 +69,9 @@ def create_booking(booking: schemas.BookingCreate, db: Session = Depends(databas
             status_code=400,
             detail="Неверный формат даты. Используйте YYYY-MM-DD"
         )
+
+    if booking_date < datetime.now().date():
+        raise HTTPException(status_code=400, detail="Нельзя создать заявку на прошедшую дату")
 
     bath = db.query(models.Bath).filter(models.Bath.bath_id == booking.bath_id).first()
     if not bath:
@@ -167,7 +177,10 @@ def create_booking(booking: schemas.BookingCreate, db: Session = Depends(databas
     }
 
 @router.get("/", response_model=List[schemas.BookingOut])
-def get_all_bookings(db: Session = Depends(database.get_db)):
+def get_all_bookings(
+    db: Session = Depends(database.get_db),
+    current_user = Depends(require_permission('bookings:view')),
+):
     bookings = db.query(models.Booking).order_by(models.Booking.created_at.desc()).all()
     
     result = []
@@ -207,7 +220,11 @@ def get_all_bookings(db: Session = Depends(database.get_db)):
 
 
 @router.put("/{booking_id}/mark-read", status_code=status.HTTP_200_OK)
-def mark_booking_as_read(booking_id: int, db: Session = Depends(database.get_db)):
+def mark_booking_as_read(
+    booking_id: int,
+    db: Session = Depends(database.get_db),
+    current_user = Depends(require_permission('bookings:view')),
+):
     booking = db.query(models.Booking).filter(models.Booking.booking_id == booking_id).first()
     if not booking:
         raise HTTPException(status_code=404, detail="Заявка не найдена")
@@ -223,7 +240,8 @@ def mark_booking_as_read(booking_id: int, db: Session = Depends(database.get_db)
 def link_booking_to_reservation(
     booking_id: int,
     payload: dict,
-    db: Session = Depends(database.get_db)
+    db: Session = Depends(database.get_db),
+    current_user = Depends(require_permission('bookings:view')),
 ):
     """Привязать заявку с сайта к созданной брони (заявка обработана)."""
     booking = db.query(models.Booking).filter(models.Booking.booking_id == booking_id).first()

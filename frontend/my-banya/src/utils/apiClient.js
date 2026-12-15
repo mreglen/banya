@@ -70,7 +70,6 @@ apiClient.interceptors.response.use(
       isRefreshing = true;
       
       try {
-        console.log('🔄 Attempting to refresh token...');
         
         // Делаем запрос на обновление токена
         const response = await axios.post(`${API_BASE_URL}/admin/refresh`, null, {
@@ -90,7 +89,6 @@ apiClient.interceptors.response.use(
           localStorage.setItem('session_expires_at', Date.now() + (expires_in * 1000));
         }
         
-        console.log('✅ Token refreshed successfully');
         
         // Обрабатываем очередь запросов
         processQueue(null, access_token);

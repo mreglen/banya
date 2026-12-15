@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session, joinedload
 
 from app.auth import get_current_user
+from app.security import require_permission
 from app.database import get_db
 from app.models import (
     EntranceDocument,
@@ -167,6 +168,7 @@ def _create_posted_document(
 def get_documents(
     status_filter: Optional[str] = Query(None, alias="status"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('documents:view')),
 ):
     """Журнал: по умолчанию все не-draft (posted + reversed)."""
     query = db.query(EntranceDocument).options(
@@ -185,7 +187,7 @@ def get_documents(
 def receive_stock(
     payload: EntranceReceiveCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission('documents:create', 'documents:manage')),
 ):
     if not payload.items:
         raise HTTPException(status_code=400, detail="Добавьте хотя бы один товар")
@@ -208,7 +210,11 @@ def receive_stock(
 
 
 @router.get("/{doc_id}", response_model=EntranceDocumentRead)
-def get_document(doc_id: int, db: Session = Depends(get_db)):
+def get_document(
+    doc_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('documents:view')),
+):
     return _load_document(db, doc_id)
 
 
@@ -216,7 +222,7 @@ def get_document(doc_id: int, db: Session = Depends(get_db)):
 def storno_document(
     doc_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission('documents:edit', 'documents:manage')),
 ):
     original = _load_document(db, doc_id)
     if (original.status or "posted") != "posted":

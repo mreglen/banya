@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.auth import get_current_user
+from app.security import require_permission
 from app.database import get_db
 from app.models import (
     Product,
@@ -116,7 +117,10 @@ def _create_writeoff_document(
 
 
 @router.get("/", response_model=List[WriteOffDocumentRead])
-def get_documents(db: Session = Depends(get_db)):
+def get_documents(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('documents:view')),
+):
     return (
         db.query(WriteOffDocument)
         .options(*_doc_options())
@@ -129,7 +133,7 @@ def get_documents(db: Session = Depends(get_db)):
 def create_document(
     payload: WriteOffDocumentCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission('documents:create', 'documents:manage')),
 ):
     return _create_writeoff_document(
         db,
@@ -142,7 +146,11 @@ def create_document(
 
 
 @router.get("/{doc_id}", response_model=WriteOffDocumentRead)
-def get_document(doc_id: int, db: Session = Depends(get_db)):
+def get_document(
+    doc_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('documents:view')),
+):
     return _load_document(db, doc_id)
 
 
@@ -150,7 +158,7 @@ def get_document(doc_id: int, db: Session = Depends(get_db)):
 def storno_document(
     doc_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission('documents:edit', 'documents:manage')),
 ):
     original = _load_document(db, doc_id)
     if (original.status or "posted") != "posted":

@@ -5,7 +5,7 @@ import { useHasAccess } from '../../../../hooks/useHasAccess';
 function ProductRequestsList() {
   const navigate = useNavigate();
   const hasAccess = useHasAccess();
-  const canManage = hasAccess('documents:manage');
+  const canManage = hasAccess(['documents:create', 'documents:manage']);
   const { data: requests = [], isLoading, isError, error, refetch } = useGetProductRequestsQuery();
 
   if (isLoading) {

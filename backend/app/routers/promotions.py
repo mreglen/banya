@@ -12,6 +12,7 @@ from app.schemas import (
     PromotionGiftProductResponse
 )
 from app.auth import get_current_user
+from app.security import require_permission
 from app.promotion_utils import (
     get_incompatible_promotion_ids,
     set_promotion_incompatibilities,
@@ -167,7 +168,7 @@ def get_promotions(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_permission('promotions:view'))
 ):
     promotions = db.query(Promotion).offset(skip).limit(limit).all()
     return [_build_promotion_response(db, promo) for promo in promotions]
@@ -190,7 +191,7 @@ def get_active_promotions(db: Session = Depends(get_db)):
 def get_promotion(
     promotion_id: int,
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_permission('promotions:view'))
 ):
     promo = db.query(Promotion).filter(Promotion.id == promotion_id).first()
     if not promo:
@@ -202,7 +203,7 @@ def get_promotion(
 def create_promotion(
     promotion_data: PromotionCreate,
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_permission('promotions:manage'))
 ):
     _validate_promotion_payload(
         promotion_type=promotion_data.promotion_type,
@@ -277,7 +278,7 @@ def update_promotion(
     promotion_id: int,
     promotion_data: PromotionUpdate,
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_permission('promotions:manage'))
 ):
     promo = db.query(Promotion).filter(Promotion.id == promotion_id).first()
     if not promo:
@@ -350,7 +351,7 @@ def update_promotion(
 def delete_promotion(
     promotion_id: int,
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_permission('promotions:manage'))
 ):
     promo = db.query(Promotion).filter(Promotion.id == promotion_id).first()
     if not promo:
@@ -365,7 +366,7 @@ def upload_promotion_photo(
     promotion_id: int,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_permission('promotions:manage'))
 ):
     promo = db.query(Promotion).filter(Promotion.id == promotion_id).first()
     if not promo:

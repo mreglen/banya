@@ -1,8 +1,10 @@
+import logging
 from datetime import datetime
 from typing import Optional, Any, Dict
 from fastapi import Request
 from app.database import SessionLocal
 from app.models import AuditLog
+logger = logging.getLogger(__name__)
 
 
 def get_client_ip(request: Request) -> str:
@@ -39,7 +41,7 @@ async def log_action(
     except Exception as e:
         db.rollback()
         # Логировать ошибку, но не прерывать основной поток
-        print(f"Audit log error: {e}")
+        logger.info(f"Audit log error: {e}")
     finally:
         db.close()
 
@@ -83,6 +85,6 @@ async def log_detailed_action(
     except Exception as e:
         db.rollback()
         # Логировать ошибку, но не прерывать основной поток
-        print(f"Audit log error: {e}")
+        logger.info(f"Audit log error: {e}")
     finally:
         db.close()

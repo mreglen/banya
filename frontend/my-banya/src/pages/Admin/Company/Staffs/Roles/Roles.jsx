@@ -140,7 +140,7 @@ function Roles() {
   };
 
   const handleDeleteRole = async (role) => {
-    if (!window.confirm(`Удалить роль «${role.name}»? Пользователи с этой ролью останутся без неё.`)) return;
+    if (!window.confirm(`Удалить роль «${role.name}»? Если роль назначена сотрудникам, сервер отклонит удаление — сначала переназначьте их роль.`)) return;
     try {
       await deleteRole(role.id).unwrap();
       toast.success('Роль удалена');

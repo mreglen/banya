@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react';
 import { useGetBathsQuery } from '../../../../redux/slices/apiSlice';
 import {
   useGetAllReservationsQuery,
-  useDeleteReservationMutation,
 } from '../../../../redux/slices/reservationSlice';
 import AddBookingModal from '../../Reservations/AddBookingModal';
 import ActionDropdown from '../../../../components/UI/ActionDropdown/ActionDropdown';
@@ -86,7 +85,6 @@ function DocumentsRealization() {
   } = useGetAllReservationsQuery();
 
   const { data: baths = [] } = useGetBathsQuery();
-  const [deleteReservation] = useDeleteReservationMutation();
 
   const [editingBooking, setEditingBooking] = useState(null);
   const [quickFilter, setQuickFilter] = useState('all');
@@ -131,17 +129,6 @@ function DocumentsRealization() {
   const handleCloseBookingModal = () => {
     setEditingBooking(null);
     refetch();
-  };
-
-  const handleDelete = async (reservationId) => {
-    if (!window.confirm('Удалить бронь? Товары вернутся на склад.')) return;
-    try {
-      await deleteReservation(reservationId).unwrap();
-      refetch();
-    } catch (err) {
-      console.error('Ошибка удаления:', err);
-      alert('Не удалось удалить бронь');
-    }
   };
 
   const applyQuickFilter = (list, filterId) => {
@@ -367,11 +354,6 @@ function DocumentsRealization() {
                             label: 'Открыть бронь',
                             color: 'blue',
                             onClick: () => handleOpenBooking(res),
-                          },
-                          {
-                            label: 'Удалить',
-                            color: 'red',
-                            onClick: () => handleDelete(res.reservation_id),
                           },
                         ]}
                       />

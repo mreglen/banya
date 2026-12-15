@@ -18,10 +18,10 @@ echo "==> 3/5 nginx"
 bash "$ROOT/deploy/remote-fix-nginx.sh"
 
 echo "==> 4/5 SSL (если DNS указывает на сервер)"
-if getent ahostsv4 nikolaevskie.ru 2>/dev/null | grep -q '89.108.88.31'; then
+if getent ahostsv4 nikolaevskie.ru 2>/dev/null | grep -q '194.67.125.47'; then
   bash "$ROOT/deploy/remote-setup-ssl.sh" || echo "WARN: SSL не выпущен — проверьте DNS и повторите: bash deploy/remote-setup-ssl.sh"
 else
-  echo "WARN: nikolaevskie.ru ещё не указывает на 89.108.88.31 — SSL пропущен"
+  echo "WARN: nikolaevskie.ru ещё не указывает на 194.67.125.47 — SSL пропущен"
   echo "      После настройки DNS: bash deploy/remote-setup-ssl.sh"
 fi
 

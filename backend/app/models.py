@@ -97,6 +97,7 @@ class Reservation(Base):
     applied_promotion_id = Column(Integer, ForeignKey('promotions.id'), nullable=True)
     applied_promotion_ids = Column(JSON, nullable=True)
     promotion_snapshot = Column(JSON, nullable=True)
+    stock_returned = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -337,6 +338,7 @@ class User(Base):
     is_director = Column(Boolean, default=False, nullable=False)
     role_id = Column(Integer, ForeignKey("roles.id"), nullable=True)
     is_active = Column(Boolean, default=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
    
@@ -423,6 +425,7 @@ class UserSession(Base):
     expires_at = Column(DateTime(timezone=True), nullable=False)
     last_used_at = Column(DateTime(timezone=True), server_default=func.now())
     is_active = Column(Boolean, default=True)
+    remember_me = Column(Boolean, default=False, nullable=False)
     
     user = relationship("User")
 

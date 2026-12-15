@@ -1,58 +1,207 @@
 #!/bin/bash
-# Обновление сайта одной командой: ./update
-# Запускать из корня репозитория на сервере: /root/banya
+# Обновление production-сайта на сервере.
+# Обычно запускается с локальной машины через ./deploy-prod.sh.
+# Ручной запуск на сервере: cd /root/banya && ./update
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND="$ROOT/backend"
 FRONTEND="$ROOT/frontend/my-banya"
-WWW="/var/www/banya"
+WWW="${BANYA_WEB_ROOT:-/var/www/banya}"
 SERVICE="banya-backend"
+DOMAIN="${BANYA_DOMAIN:-nikolaevskie.ru}"
+BACKUP_DIR="${BANYA_BACKUP_DIR:-/root/banya-backups}"
 
 green() { printf '\033[0;32m%s\033[0m\n' "$*"; }
 yellow() { printf '\033[0;33m%s\033[0m\n' "$*"; }
 red() { printf '\033[0;31m%s\033[0m\n' "$*"; }
 
-yellow "==> 1/5 git pull"
-cd "$ROOT"
-git pull
+NO_PULL=0
+case "${1:-}" in
+  --no-pull) NO_PULL=1 ;;
+  "") ;;
+  -h|--help)
+    sed -n '2,4p' "$0"
+    exit 0
+    ;;
+  *)
+    red "Неизвестный аргумент: $1"
+    exit 1
+    ;;
+esac
 
-yellow "==> 2/5 backend (зависимости + перезапуск)"
-cd "$BACKEND"
-if [[ ! -d venv ]]; then
-  red "venv не найден. Сначала: bash deploy/install-backend.sh"
+cd "$ROOT"
+
+ensure_clean_git() {
+  if ! git diff --quiet || ! git diff --cached --quiet; then
+    red "Ошибка: на сервере есть незакоммиченные изменения tracked-файлов."
+    red "Деплой остановлен, чтобы ничего не затереть. Проверьте: ssh nikolaevskie 'cd /root/banya && git status'"
+    exit 1
+  fi
+}
+
+if [[ "$NO_PULL" -eq 0 ]]; then
+  yellow "==> git pull (перед запуском актуальной версии update)"
+  ensure_clean_git
+  git pull --ff-only
+  exec bash "$ROOT/update" --no-pull
+fi
+
+if [[ "$(id -u)" -ne 0 ]]; then
+  red "Ошибка: production-деплой нужно запускать от root на сервере."
   exit 1
 fi
-# shellcheck disable=SC1091
-source venv/bin/activate
-pip install -q -r requirements.txt
+
+if [[ ! -f /etc/banya/backend.env ]]; then
+  red "Ошибка: не найден /etc/banya/backend.env с production-настройками backend."
+  red "Создайте его из актуального backend/.env один раз и не храните секреты в git."
+  exit 1
+fi
+
+ensure_clean_git
+COMMIT="$(git rev-parse --short HEAD)"
+yellow "==> Деплой коммита $COMMIT"
+
+yellow "==> 1/8 backup PostgreSQL"
+mkdir -p "$BACKUP_DIR"
+BACKUP_FILE="$BACKUP_DIR/banya_$(date +%Y%m%d_%H%M%S).dump"
+BACKUP_TMP="$BACKUP_FILE.partial"
+if command -v runuser >/dev/null 2>&1 && command -v pg_dump >/dev/null 2>&1; then
+  if runuser -u postgres -- pg_dump -Fc banya > "$BACKUP_TMP"; then
+    mv "$BACKUP_TMP" "$BACKUP_FILE"
+    echo "Backup: $BACKUP_FILE"
+  else
+    rm -f "$BACKUP_TMP"
+    red "Ошибка: не удалось создать backup базы banya. Деплой остановлен."
+    exit 1
+  fi
+else
+  red "Ошибка: не найден runuser или pg_dump. Деплой остановлен."
+  exit 1
+fi
+
+yellow "==> 2/8 backend: зависимости"
+cd "$BACKEND"
+if [[ ! -x venv/bin/python ]]; then
+  red "venv не найден. Сначала: bash $ROOT/deploy/install-backend.sh"
+  exit 1
+fi
+venv/bin/python -m pip install -q -r requirements.txt
 mkdir -p uploads public/img
 if [[ -d "$FRONTEND/public/img" ]]; then
   rsync -a "$FRONTEND/public/img/" public/img/
 fi
 
-yellow "==> 3/5 frontend (npm install + build)"
-cd "$FRONTEND"
-if [[ ! -f .env ]]; then
-  echo 'REACT_APP_API_URL=/api' > .env
+yellow "==> 3/8 backend: проверка миграций на временной копии БД"
+PROD_DATABASE_URL="$(grep '^DATABASE_URL=' /etc/banya/backend.env | head -n 1 | cut -d= -f2- || true)"
+if [[ -z "$PROD_DATABASE_URL" ]]; then
+  red "Ошибка: в /etc/banya/backend.env нет DATABASE_URL. Деплой остановлен."
+  exit 1
 fi
 
+TEST_DB="banya_deploy_test_$(date +%Y%m%d%H%M%S)_$$"
+TEST_DB_CREATED=0
+MIGRATION_LOG=""
+cleanup_deploy_test_db() {
+  if [[ "$TEST_DB_CREATED" == "1" ]]; then
+    runuser -u postgres -- dropdb --if-exists "$TEST_DB" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$MIGRATION_LOG" ]]; then
+    rm -f "$MIGRATION_LOG"
+  fi
+}
+trap cleanup_deploy_test_db EXIT
+
+MIGRATION_LOG="$(mktemp /tmp/banya-migration-test.XXXXXX.log)"
+runuser -u postgres -- createdb -O user_banya "$TEST_DB"
+TEST_DB_CREATED=1
+if ! runuser -u postgres -- pg_restore -Fc --exit-on-error -d "$TEST_DB" "$BACKUP_FILE" > "$MIGRATION_LOG" 2>&1; then
+  red "Ошибка: backup не смог восстановиться во временную БД. Последние строки:"
+  tail -40 "$MIGRATION_LOG" || true
+  exit 1
+fi
+
+TEST_DATABASE_URL="$("$BACKEND/venv/bin/python" - "$PROD_DATABASE_URL" "$TEST_DB" <<'PY'
+import sys
+from sqlalchemy.engine.url import make_url
+print(make_url(sys.argv[1]).set(database=sys.argv[2]).render_as_string(hide_password=False))
+PY
+)"
+if ! DATABASE_URL="$TEST_DATABASE_URL" venv/bin/python -c 'import app.main' >> "$MIGRATION_LOG" 2>&1; then
+  red "Ошибка: миграции/импорт backend упали на временной копии БД. Production НЕ тронут."
+  tail -60 "$MIGRATION_LOG" || true
+  exit 1
+fi
+cleanup_deploy_test_db
+trap - EXIT
+echo "Миграции успешно проверены на копии production-БД"
+
+yellow "==> 4/8 frontend: зависимости"
+cd "$FRONTEND"
+echo 'REACT_APP_API_URL=/api' > .env
+PKG_HASH="$(cat package.json package-lock.json | sha256sum | awk '{print $1}')"
+HASH_FILE="node_modules/.banya-install-hash"
+if [[ ! -d node_modules ]] || [[ ! -f "$HASH_FILE" ]] || [[ "$(cat "$HASH_FILE" 2>/dev/null || true)" != "$PKG_HASH" ]]; then
+  npm ci --no-audit --no-fund
+  mkdir -p node_modules
+  echo "$PKG_HASH" > "$HASH_FILE"
+else
+  echo "node_modules актуальны, npm ci пропущен"
+fi
+
+yellow "==> 5/8 frontend: production build"
+export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}"
 npm run build
 
-yellow "==> 4/5 публикация в $WWW"
+yellow "==> 6/8 nginx + systemd"
+if [[ -f "$ROOT/deploy/nginx-gone-410.inc" ]]; then
+  mkdir -p /etc/nginx/snippets
+  cp "$ROOT/deploy/nginx-gone-410.inc" /etc/nginx/snippets/banya-gone-410.inc
+fi
+if [[ -f "$ROOT/deploy/nginx-banya.conf" ]]; then
+  cp "$ROOT/deploy/nginx-banya.conf" /etc/nginx/sites-available/banya
+  rm -f /etc/nginx/sites-enabled/default
+  ln -sf /etc/nginx/sites-available/banya /etc/nginx/sites-enabled/banya
+  sed -i 's/\r$//' /etc/nginx/sites-available/banya /etc/nginx/snippets/banya-gone-410.inc 2>/dev/null || true
+  nginx -t
+fi
+if [[ -f "$ROOT/deploy/banya-backend.service" ]]; then
+  if ! cmp -s "$ROOT/deploy/banya-backend.service" /etc/systemd/system/banya-backend.service; then
+    cp "$ROOT/deploy/banya-backend.service" /etc/systemd/system/banya-backend.service
+  fi
+fi
+systemctl daemon-reload
+systemctl enable "$SERVICE" >/dev/null 2>&1 || true
+systemctl reload nginx
+
+yellow "==> 7/8 restart backend + проверка"
+systemctl restart "$SERVICE"
+BACKEND_OK=0
+for _ in $(seq 1 45); do
+  if curl -fsS -o /dev/null --max-time 2 http://127.0.0.1:8000/docs; then
+    BACKEND_OK=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$BACKEND_OK" -ne 1 ]]; then
+  red "Backend не поднялся. Последние логи:"
+  journalctl -u "$SERVICE" -n 80 --no-pager || true
+  exit 1
+fi
+
+yellow "==> 8/8 публикация frontend в $WWW + финальная проверка"
+(cd "$FRONTEND" && npm run prerender)
 mkdir -p "$WWW"
 rsync -a --delete build/ "$WWW/"
 
-yellow "==> 5/5 перезапуск сервисов"
-if [[ -f "$ROOT/deploy/banya-backend.service" ]]; then
-  cp "$ROOT/deploy/banya-backend.service" /etc/systemd/system/
-fi
-systemctl daemon-reload
-systemctl restart "$SERVICE"
-systemctl reload nginx
+curl -fsS -o /dev/null --max-time 10 "https://$DOMAIN/"
+curl -fsS -o /dev/null --max-time 10 "https://$DOMAIN/docs"
 
-green "Готово!"
+green "Готово: production обновлён"
+echo "  Commit:   $COMMIT"
 echo "  Backend:  $(systemctl is-active "$SERVICE")"
 echo "  Nginx:    $(systemctl is-active nginx)"
-echo "  Сайт:     http://$(hostname -I | awk '{print $1}')"
+echo "  Site:     https://$DOMAIN/"
+echo "  Backup:   $BACKUP_FILE"

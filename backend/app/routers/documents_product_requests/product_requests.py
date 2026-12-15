@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.auth import get_current_user
+from app.security import require_permission
 from app.database import get_db
 from app.models import (
     Product,
@@ -73,7 +74,7 @@ def _load_request(db: Session, request_id: int) -> ProductRequest:
 @router.get("/", response_model=List[ProductRequestRead])
 def list_product_requests(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission('documents:view')),
 ):
     requests = (
         db.query(ProductRequest)
@@ -91,7 +92,7 @@ def list_product_requests(
 def get_product_request(
     request_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission('documents:view')),
 ):
     return _to_read(_load_request(db, request_id))
 
@@ -100,7 +101,7 @@ def get_product_request(
 def create_product_request(
     payload: ProductRequestCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission('documents:create', 'documents:manage')),
 ):
     if not payload.items:
         raise HTTPException(status_code=400, detail="Добавьте хотя бы одну позицию")
@@ -142,7 +143,7 @@ def update_product_request(
     request_id: int,
     payload: ProductRequestUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission('documents:edit', 'documents:manage')),
 ):
     db_request = _load_request(db, request_id)
     pending_items = [i for i in db_request.items if i.status == "pending"]
@@ -197,7 +198,7 @@ def update_product_request(
 def get_receive_items(
     request_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission('documents:view')),
 ):
     """Approved позиции без привязанного поступления — для префилла приёмки."""
     db_request = _load_request(db, request_id)

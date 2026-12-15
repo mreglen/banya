@@ -110,7 +110,7 @@ function ActionDropdown({ actions, buttonText = 'Действия' }) {
           e.stopPropagation();
           setIsOpen((prev) => !prev);
         }}
-        className="inline-flex items-center px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-gray-300"
+        className="inline-flex items-center px-3.5 py-2 bg-white hover:bg-gray-50 text-gray-700 rounded-xl border border-gray-200 shadow-sm text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-blue-500/30"
       >
         <span>{buttonText}</span>
         <svg
@@ -126,7 +126,7 @@ function ActionDropdown({ actions, buttonText = 'Действия' }) {
       {isOpen && (
         <div
           ref={menuRef}
-          className="fixed w-48 bg-white rounded-xl shadow-2xl border border-gray-200 py-1 z-[9999]"
+          className="fixed w-52 bg-white rounded-2xl shadow-2xl border border-gray-100 py-1.5 z-[9999] overflow-hidden"
           style={menuStyle || { visibility: 'hidden' }}
         >
           {actions.map((action, index) => (

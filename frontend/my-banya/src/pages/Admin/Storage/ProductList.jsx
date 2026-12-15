@@ -72,7 +72,7 @@ const ProductList = ({
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const hasAccess = useHasAccess();
-    const canCreateRequest = hasAccess('documents:manage');
+    const canCreateRequest = hasAccess(['documents:create', 'documents:manage']);
     const canManageStorage = hasAccess('storage:manage');
     const deletionArray = useSelector(state => state.deletionRequests);
     const { data: units = [] } = useGetUnitsOfMeasurementQuery();

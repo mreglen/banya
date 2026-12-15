@@ -1,6 +1,5 @@
 from passlib.context import CryptContext
-from fastapi import HTTPException, status
-from functools import wraps
+from fastapi import Depends, HTTPException, status
 
 
 pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
@@ -46,17 +45,46 @@ def check_permission(user, required_permission_code: str):
     return any(p.code == required_permission_code for p in permissions)
 
 
-def require_permission(permission_code: str):
-    """Decorator для защиты эндпоинтов"""
-    def decorator(func):
-        @wraps(func)
-        async def wrapper(*args, **kwargs):
-            current_user = kwargs.get('current_user')
-            if not current_user or not check_permission(current_user, permission_code):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Недостаточно прав"
-                )
-            return await func(*args, **kwargs)
-        return wrapper
-    return decorator
+def require_permission(*permission_codes: str):
+    """FastAPI dependency: пользователь должен иметь хотя бы одно из указанных прав."""
+    from app.auth import get_current_user
+
+    def dependency(current_user=Depends(get_current_user)):
+        if not any(check_permission(current_user, code) for code in permission_codes):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Недостаточно прав"
+            )
+        return current_user
+
+    return dependency
+
+
+def require_admin():
+    """FastAPI dependency: только системный администратор."""
+    from app.auth import get_current_user
+
+    def dependency(current_user=Depends(get_current_user)):
+        if not getattr(current_user, "is_admin", False):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Доступ разрешен только администратору"
+            )
+        return current_user
+
+    return dependency
+
+
+def require_admin_or_director():
+    """FastAPI dependency: только системный администратор или директор."""
+    from app.auth import get_current_user
+
+    def dependency(current_user=Depends(get_current_user)):
+        if not (getattr(current_user, "is_admin", False) or getattr(current_user, "is_director", False)):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Доступ разрешен только администратору или директору"
+            )
+        return current_user
+
+    return dependency

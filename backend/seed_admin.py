@@ -1,4 +1,5 @@
-"""Seed permissions and admin user. Run from backend/: python seed_admin.py"""
+"""Seed permissions and admin user. Run from backend/: ADMIN_PASSWORD='...' python seed_admin.py"""
+import os
 from app.database import SessionLocal
 from app.models import User, Permission
 from app.security import hash_password
@@ -7,6 +8,9 @@ from app.phone_utils import normalize_phone
 PERMISSIONS = [
     ("reservations:view", "Просмотр бронирований", "reservations"),
     ("reservations:manage", "Управление бронированиями", "reservations"),
+    ("reservations:create", "Создание бронирований", "reservations"),
+    ("reservations:edit", "Редактирование бронирований", "reservations"),
+    ("reservations:delete", "Удаление бронирований", "reservations"),
     ("bookings:view", "Просмотр заявок с сайта", "bookings"),
     ("bookings:manage", "Управление заявками", "bookings"),
     ("bookings:notify", "Звуковые уведомления о новых заявках", "bookings"),
@@ -21,7 +25,9 @@ PERMISSIONS = [
     ("staff:view", "Просмотр сотрудников", "staff"),
     ("staff:manage", "Управление сотрудниками", "staff"),
     ("documents:view", "Просмотр документов", "documents"),
-    ("documents:edit", "Редактирование документов поступления", "documents"),
+    ("documents:create", "Создание документов", "documents"),
+    ("documents:edit", "Редактирование документов", "documents"),
+    ("documents:delete", "Удаление документов", "documents"),
     ("documents:manage", "Управление документами", "documents"),
     ("promotions:view", "Просмотр акций", "promotions"),
     ("promotions:manage", "Управление акциями", "promotions"),
@@ -33,11 +39,13 @@ PERMISSIONS = [
 
 ADMIN_EMAIL = "khram4uk@yandex.ru"
 ADMIN_PHONE = "89959356025"
-ADMIN_PASSWORD = "Vfcnth1!"
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD")
 ADMIN_NAME = "Администратор"
 
 
 def main() -> None:
+    if not ADMIN_PASSWORD:
+        raise RuntimeError("Set ADMIN_PASSWORD environment variable")
     db = SessionLocal()
     try:
         created_perms = 0

@@ -4,6 +4,7 @@ from typing import List
 from app.database import get_db
 from app.models import Permission
 from app.schemas import PermissionResponse
+from app.security import require_admin
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/admin/permissions/new", tags=["New Permissions"])
@@ -17,7 +18,10 @@ class PermissionCreate(BaseModel):
 
 
 @router.get("/", response_model=List[PermissionResponse])
-def get_all_permissions(db: Session = Depends(get_db)):
+def get_all_permissions(
+    db: Session = Depends(get_db),
+    current_user = Depends(require_admin()),
+):
     """
     Получить все доступные права.
     """
@@ -25,7 +29,10 @@ def get_all_permissions(db: Session = Depends(get_db)):
 
 
 @router.get("/categories", response_model=List[str])
-def get_permission_categories(db: Session = Depends(get_db)):
+def get_permission_categories(
+    db: Session = Depends(get_db),
+    current_user = Depends(require_admin()),
+):
     """
     Получить список уникальных категорий прав.
     """
@@ -34,7 +41,11 @@ def get_permission_categories(db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=PermissionResponse, status_code=status.HTTP_201_CREATED)
-def create_permission(permission_data: PermissionCreate, db: Session = Depends(get_db)):
+def create_permission(
+    permission_data: PermissionCreate,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_admin()),
+):
     """
     Создать новое право доступа.
     """

@@ -1,0 +1,490 @@
+
+### sales
+209: <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-3">Продажи</h1>
+214: <button
+231: <h1 className="text-2xl md:text-3xl font-bold text-gray-800">Документы продаж</h1>
+233: Все брони — нажмите на строку, чтобы открыть и отредактировать
+243: placeholder="Поиск..."
+248: <button
+270: <thead className="bg-gray-50 border-b">
+272: <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase">№ брони</th>
+273: <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase">ФИО клиента</th>
+274: <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase">Баня</th>
+275: <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase">Дата и время</th>
+276: <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase">Сумма</th>
+277: <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase">Статус</th>
+278: <th className="px-6 py-4 text-right text-xs font-bold text-gray-500 uppercase">Действия</th>
+281: <th className="px-4 py-2">
+287: placeholder="№..."
+291: <th className="px-4 py-2">
+297: placeholder="Клиент..."
+301: <th className="px-4 py-2">
+307: placeholder="Баня..."
+311: <th className="px-4 py-2" />
+312: <th className="px-4 py-2" />
+313: <th className="px-4 py-2">
+319: placeholder="Статус..."
+323: <th className="px-4 py-2" />
+378: <button
+
+### finance
+30: qr: 'QR',
+72: <h1 className="text-2xl font-bold text-gray-900">Финансы</h1>
+74: <button
+81: <button
+94: <button
+124: <option value="all">Все операции</option>
+125: <option value="income">Приходы</option>
+126: <option value="expense">Расходы</option>
+133: <option value="month">Текущий месяц</option>
+134: <option value="all">За всё время</option>
+135: <option value="custom">Произвольный период</option>
+143: <option value="">Все кассы</option>
+145: <option key={acc.id} value={acc.id}>
+146: {acc.name || acc.bank_name || `Касса #${acc.id}`}
+167: <button
+179: <p className="text-sm text-gray-500">Приходы</p>
+185: <p className="text-sm text-gray-500">Расходы</p>
+204: <h2 className="text-lg font-bold text-gray-900">Операции</h2>
+219: <button
+
+### storage
+168: alert('Не удалось создать товар');
+196: <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 mb-4 sm:mb-0">Склад</h1>
+203: placeholder="Поиск товаров..."
+215: <button
+228: <button
+236: <button
+243: {filterType === 'min_stock' ? '✓ ' : ''}Минимальный остаток
+
+### entrance
+32: if (!window.confirm('Удалить поступление? Остатки будут уменьшены.')) return;
+56: <h1 className="text-xl sm:text-2xl font-bold text-gray-800 mb-3">Поступления</h1>
+61: <button
+87: <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Поступления</h1>
+89: <button
+96: <span className="text-sm sm:text-base">Оприходовать</span>
+105: <button
+109: Оприходовать товары
+117: <thead className="bg-gray-50">
+119: <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase">ID</th>
+120: <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase">Дата</th>
+121: <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase">Статус</th>
+122: <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase">Позиции</th>
+123: <th className="px-4 py-3 text-right text-xs font-medium text-gray-700 uppercase">Сумма</th>
+124: <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase">Ответственный</th>
+125: <th className="px-4 py-3 text-right text-xs font-medium text-gray-700 uppercase">Действия</th>
+152: label: isStorno ? 'Удаление...' : 'Удалить',
+168: <button
+181: <div className="text-gray-500 pt-1">Комментарий: {doc.comment}</div>
+199: <button
+221: <button
+236: <button
+242: {isStorno ? 'Удаление...' : 'Удалить'}
+
+### receive
+165: toast.error('Неисчисляемый товар нельзя оприходовать');
+244: toast.success('Товары оприходованы');
+247: toast.error(err?.data?.detail || 'Не удалось оприходовать');
+264: <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Оприходовать</h1>
+269: <button
+280: <div className="text-sm font-medium text-gray-800 mb-2">Низкий остаток</div>
+283: <button
+307: placeholder="Найти товар..."
+313: <button
+321: Остаток: {p.total_quantity || 0} {unitName(p.unit_id)}
+326: <button
+334: + Создать «{productSearch.trim()}»
+340: <button
+347: title="Каталог по категориям"
+357: <p className="text-sm text-gray-500 py-4 text-center">Добавьте товары для оприходования</p>
+364: <button
+374: <label className="block text-xs text-gray-500 mb-1">
+382: placeholder="0"
+387: <label className="block text-xs text-gray-500 mb-1">Цена закупки ₽</label>
+393: placeholder="0"
+405: <label className="flex items-center gap-2 text-sm text-gray-800">
+417: <label className="block text-xs text-gray-500 mb-1">Счёт (необязательно)</label>
+423: <option value="">Не выбран</option>
+425: <option key={acc.id} value={acc.id}>
+434: <label className="block text-xs text-gray-500 mb-1">Комментарий</label>
+440: placeholder="Необязательно"
+448: <button
+454: {isReceiving ? 'Сохранение...' : 'Оприходовать'}
+
+### writeoffs
+77: <h1 className="text-xl font-bold text-gray-800 mb-3">Списания</h1>
+82: <button
+98: <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Списания</h1>
+100: <button
+116: <button
+128: <thead className="bg-gray-50">
+130: <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase">ID</th>
+131: <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase">Дата</th>
+132: <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase">Статус</th>
+133: <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase">Позиции</th>
+134: <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase">Причина</th>
+135: <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase">Ответственный</th>
+136: <th className="px-4 py-3 text-right text-xs font-medium text-gray-700 uppercase">Действия</th>
+177: <button
+207: <button
+229: <button
+242: <button
+
+### writeoff_create
+150: <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Списать товары</h1>
+151: <button
+170: placeholder="Найти товар..."
+176: <button
+184: Остаток: {p.total_quantity || 0} {unitName(p.unit_id)}
+200: <button
+209: <label className="block text-xs text-gray-500 mb-1">
+217: placeholder="0"
+229: <label className="block text-xs text-gray-500 mb-1">Причина списания</label>
+235: <option value="damage">Порча / брак</option>
+236: <option value="bath_needs">Расход на нужды бани</option>
+237: <option value="staff">Персонал</option>
+238: <option value="other">Другое</option>
+243: <label className="block text-xs text-gray-500 mb-1">Комментарий (необязательно)</label>
+249: placeholder="Например: разбили бутылку, истёк срок"
+254: <button
+
+### requests
+23: <h1 className="text-xl font-bold text-gray-800 mb-3">Заявки на товар</h1>
+28: <button
+43: <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Заявки на товар</h1>
+45: <button
+58: <button
+62: Создать первую заявку
+69: <thead className="bg-gray-50 text-left text-xs text-gray-600 uppercase">
+71: <th className="px-4 py-3">ID</th>
+72: <th className="px-4 py-3">Дата</th>
+73: <th className="px-4 py-3">Автор</th>
+74: <th className="px-4 py-3">Ожидает</th>
+75: <th className="px-4 py-3">Подтверждено</th>
+76: <th className="px-4 py-3">Отклонено</th>
+77: <th className="px-4 py-3">Комментарий</th>
+78: <th className="px-4 py-3 text-center">Действия</th>
+94: <button
+101: <button
+118: <div className="text-sm text-gray-600 mt-1">Дата: {req.date}</div>
+126: <button
+133: <button
+
+### add_request
+243: : detail || 'Не удалось сохранить заявку';
+260: <h1 className="text-xl sm:text-2xl font-bold text-gray-800">
+263: <button
+273: <label className="block text-sm font-medium text-gray-700 mb-1">Дата</label>
+283: <label className="block text-sm font-medium text-gray-700 mb-1">Комментарий</label>
+289: placeholder="Необязательно"
+295: <h2 className="text-lg font-semibold">Позиции</h2>
+298: <button
+306: <button
+325: placeholder="Поиск товара..."
+331: <button
+351: <thead className="bg-gray-50 text-left text-xs text-gray-600 uppercase">
+353: <th className="px-3 py-2">Товар</th>
+354: <th className="px-3 py-2 w-28">Кол-во</th>
+355: <th className="px-3 py-2 w-32">Цена закупки</th>
+356: <th className="px-3 py-2 w-16" />
+371: placeholder="0"
+380: placeholder={item.lastPurchasePrice != null ? String(item.lastPurchasePrice) : '0'}
+385: <button
+402: <button
+412: <button
+418: {isCreating || isUpdating ? 'Сохранение...' : 'Сохранить заявку'}
+
+### promotions
+25: if (!window.confirm('Удалить эту акцию?')) return;
+30: toast.error('Не удалось удалить акцию');
+75: title="Акции"
+76: actions={<Button onClick={handleAdd}>+ Добавить акцию</Button>}
+84: title="Пока нет акций"
+86: action={<Button onClick={handleAdd}>Создать акцию</Button>}
+96: <h3 className="font-semibold text-gray-900 break-words">{promotion.name}</h3>
+120: <Button variant="secondary" size="sm" onClick={() => handleEdit(promotion)}>
+123: <Button variant="danger" size="sm" onClick={() => handleDelete(promotion.id)}>
+124: Удалить
+
+### promotion_modal
+264: <h2 className="text-lg md:text-xl font-semibold text-gray-800">
+265: {isEditing ? 'Редактировать акцию' : 'Добавить акцию'}
+267: <button
+282: <label className="block text-sm font-medium text-gray-700 mb-3">Выберите тип акции</label>
+293: <button
+312: <label className="block text-sm font-medium text-gray-700 mb-2">Фото акции</label>
+330: {/* Название */}
+332: <label className="block text-sm font-medium text-gray-700 mb-2">Название акции *</label>
+345: <label className="block text-sm font-medium text-gray-700 mb-2">Описание</label>
+357: <h3 className="text-base md:text-lg font-medium text-gray-800 mb-3 md:mb-4">Условия акции</h3>
+362: <label className="block text-sm font-medium text-gray-700 mb-2">
+371: placeholder="7"
+375: Дата рождения берётся из карточки клиента по номеру телефона в брони
+383: <label className="block text-sm font-medium text-gray-700 mb-2">
+392: placeholder="Например: 4"
+401: <label className="block text-sm font-medium text-gray-700 mb-2">
+410: placeholder="Например: 6"
+416: {/* Минимальная сумма */}
+419: <label className="block text-sm font-medium text-gray-700 mb-2">
+420: Минимальная сумма (руб)
+429: placeholder="Например: 5000"
+438: <label className="block text-sm font-medium text-gray-700 mb-2">
+443: <button
+464: <label className="block text-sm font-medium text-gray-700 mb-2">
+465: Дата начала
+476: <label className="block text-sm font-medium text-gray-700 mb-2">
+477: Дата окончания
+494: <h3 className="text-base md:text-lg font-medium text-gray-800 mb-3 md:mb-4">Тип награды</h3>
+501: <button
+520: <h3 className="text-base md:text-lg font-medium text-gray-800 mb-3 md:mb-4">Скидка</h3>
+523: <label className="block text-sm font-medium text-gray-700 mb-2">Процент скидки</label>
+532: placeholder="Например: 10"
+537: <label className="block text-sm font-medium text-gray-700 mb-2">Сумма скидки (₽)</label>
+544: placeholder="Например: 1000"
+556: <h3 className="text-base md:text-lg font-medium text-gray-800 mb-3 md:mb-4">Подарки</h3>
+561: <label className="block text-sm font-medium text-gray-700 mb-2">
+570: placeholder="Например: 60"
+577: <label className="block text-sm font-medium text-gray-700 mb-2">
+580: <button
+585: + Добавить товар
+603: <button
+622: <h3 className="text-base md:text-lg font-medium text-gray-800 mb-3 md:mb-4">
+629: <label key={item.id} className="flex items-start gap-3 p-2 hover:bg-gray-50 rounded-lg cursor-pointer">
+667: <label className="text-sm font-medium text-gray-700">
+678: <button
+685: <button
+689: {isEditing ? 'Сохранить' : 'Создать'}
+
+### baths
+53: `Удалить баню «${bath.name}»? Это действие нельзя отменить.`
+66: 'Не удалось удалить баню. Возможно, есть связанные бронирования.';
+76: <h1 className="text-3xl font-bold text-gray-800">Бани</h1>
+77: <button
+82: <span>Добавить баню</span>
+105: title={photoCount ? 'Открыть фото' : 'Редактировать'}
+133: <h3 className="font-bold text-gray-800 text-lg">{bath.name}</h3>
+140: <button
+145: Редактировать
+147: <button
+157: {isDeleting && deletingId === bath.bath_id ? 'Удаление...' : 'Удалить'}
+
+### bath_form
+59: <h3 className="text-sm font-semibold text-gray-800">{title}</h3>
+60: <button
+71: <label className="block text-xs text-gray-500 mb-1">С</label>
+81: <label className="block text-xs text-gray-500 mb-1">До</label>
+91: <label className="block text-xs text-gray-500 mb-1">₽/ч</label>
+103: <button
+108: Удалить
+164: <button
+168: title={usedElsewhere ? 'День уже в другой группе' : undefined}
+190: <button
+195: Удалить группу
+208: <label htmlFor={`flat-${index}`} className="text-sm text-gray-700 cursor-pointer">
+214: <label className="block text-xs text-gray-500 mb-1">Цена, ₽/час</label>
+226: title="Тарифы по времени"
+377: toast.error('Введите название бани');
+438: toast.error('Укажите название для каждого периода');
+442: toast.error('Дата начала периода не может быть позже даты окончания');
+583: if (!window.confirm('Вы уверены, что хотите удалить это фото?')) {
+593: toast.error('Не удалось удалить фото');
+610: <button
+626: <h1 className="text-2xl font-bold text-gray-800">
+627: {isEditing ? 'Редактировать баню' : 'Добавить новую баню'}
+629: <button
+640: <label className="block text-sm font-medium text-gray-700 mb-2">
+641: Название бани *
+648: placeholder="например: Кедровая"
+654: <label className="block text-sm font-medium text-gray-700 mb-2">
+662: placeholder="например: Кедровая парилка"
+668: <label className="block text-sm font-medium text-gray-700 mb-2">
+676: placeholder="4"
+682: <label className="block text-sm font-medium text-gray-700 mb-2">
+690: placeholder="500"
+696: <label className="block text-sm font-medium text-gray-700 mb-2">
+706: placeholder="1"
+714: <h3 className="text-sm font-semibold text-gray-800">Тарифы по дням недели</h3>
+715: <button
+751: <h3 className="text-sm font-semibold text-gray-800">Цены на отдельные периоды</h3>
+752: <button
+769: <label className="block text-xs text-gray-500 mb-1">Название периода</label>
+779: placeholder="Например: Новогодняя"
+783: <label className="block text-xs text-gray-500 mb-1">С</label>
+796: <label className="block text-xs text-gray-500 mb-1">По</label>
+809: <label className="block text-xs text-gray-500 mb-1">₽/час</label>
+823: <button
+828: Удалить
+842: <label className="block text-sm font-medium text-gray-700 mb-2">
+850: placeholder="Описание бани..."
+856: <label className="block text-sm font-medium text-gray-700 mb-2">
+861: <label key={promo.id} className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded-lg cursor-pointer">
+897: <label className="block text-sm font-medium text-gray-700 mb-2">
+915: <button
+923: Удалить все
+945: <button
+949: title="Убрать из загрузки"
+980: <label className="block text-sm font-medium text-gray-700 mb-2">
+989: <button
+993: title="Открыть крупно"
+1011: <button
+1015: title="Удалить фото"
+1027: <button
+1037: isEditing ? 'Сохранить изменения' : 'Добавить баню'
+1040: <button
+
+### users
+38: if (!window.confirm(`Удалить пользователя «${user.full_name}»?`)) return;
+43: toast.error('Не удалось удалить пользователя');
+62: <EmptyState title="Ошибка загрузки" hint="Не удалось загрузить пользователей. Попробуйте позже." />
+70: title="Пользователи"
+71: actions={<Button onClick={() => navigate('/admin/company/user/add')}>+ Добавить</Button>}
+78: placeholder="Поиск по имени, email или телефону..."
+87: title={search ? 'Никого не найдено' : 'Нет пользователей'}
+93: <Table columns={['ФИО', 'Контакты', 'Роль', 'Дата рождения', '']}>
+113: <Button
+120: <Button variant="danger" size="sm" onClick={() => handleDelete(user)}>
+121: Удалить
+
+### user_form
+144: toast.error('Дата рождения не может быть в будущем');
+148: toast.error('Некорректная дата рождения');
+196: const errorMessage = err.data?.detail || err.error || 'Не удалось сохранить пользователя';
+214: <h1 className="text-2xl font-bold text-gray-800 mb-6">
+215: {isEditing ? 'Редактировать пользователя' : 'Добавить нового пользователя'}
+220: <label className="block text-sm font-medium text-gray-700 mb-2">
+229: placeholder="Необязательно"
+234: <label className="block text-sm font-medium text-gray-700 mb-2">
+243: placeholder="+7 (999) 123-45-67"
+250: <label className="block text-sm font-medium text-gray-700 mb-2">
+261: placeholder="Введите пароль"
+263: <button
+295: <label htmlFor="is_admin" className="ml-2 text-sm font-medium text-gray-700">
+309: <label htmlFor="is_director" className="ml-2 text-sm font-medium text-gray-700">
+318: <label className="block text-sm font-medium text-gray-700 mb-2">
+328: placeholder="••••••••"
+330: <button
+351: <label className="block text-sm font-medium text-gray-700 mb-2">
+365: <label className="block text-sm font-medium text-gray-700 mb-2">
+366: Дата рождения
+378: <label className="block text-sm font-medium text-gray-700 mb-2">
+388: <option value="">{roleRequired ? 'Выберите роль' : 'Без роли'}</option>
+390: <option key={role.id} value={role.id}>
+409: <button
+413: {isEditing ? 'Сохранить изменения' : 'Добавить'}
+415: <button
+
+### roles
+138: setError(err?.data?.detail || 'Не удалось сохранить роль');
+143: if (!window.confirm(`Удалить роль «${role.name}»? Если роль назначена сотрудникам, сервер отклонит удаление — сначала переназначьте их роль.`)) return;
+148: toast.error(err?.data?.detail || 'Не удалось удалить роль');
+155: title="Роли и права"
+156: actions={<Button onClick={openCreateModal}>+ Добавить роль</Button>}
+164: title="Роли не созданы"
+166: action={<Button onClick={openCreateModal}>Создать роль</Button>}
+171: <Table columns={['Название роли', 'Прав', '']}>
+175: <button
+186: <Button variant="secondary" size="sm" onClick={() => openEditModal(role)}>
+189: <Button variant="danger" size="sm" onClick={() => handleDeleteRole(role)}>
+190: Удалить
+204: title={editingRole ? 'Редактировать роль' : 'Новая роль'}
+208: <Button variant="ghost" onClick={() => setModalOpen(false)}>Отмена</Button>
+209: <Button onClick={handleSaveRole}>Сохранить</Button>
+215: label="Название роли"
+218: placeholder="Например: Менеджер"
+222: <thead className="border-b border-gray-200 bg-gray-50">
+224: <th className="sticky left-0 z-10 border-r border-gray-200 bg-gray-50 px-3 py-2 text-left font-semibold text-gray-700">
+228: <th key={action} className="whitespace-nowrap px-3 py-2 text-center font-semibold text-gray-700">
+
+### audit
+83: <PageHeader title="Журнал аудита" />
+92: <option value="">Все сотрудники</option>
+94: <option key={u.user_id} value={u.user_id}>
+104: <option value="">Все сущности</option>
+106: <option key={value} value={value}>{label}</option>
+114: <option value="">Все действия</option>
+116: <option key={value} value={value}>{label}</option>
+119: <Button variant="ghost" onClick={() => setFilters(INITIAL_FILTERS)}>
+128: <EmptyState title="Ошибка загрузки" hint="Не удалось загрузить журнал аудита" />
+132: <EmptyState title="Записей нет" hint="Действия сотрудников появятся здесь" />
+137: <Table columns={['Дата', 'Сотрудник', 'Действие', 'Сущность', 'Описание']}>
+163: <Button
+173: <Button
+
+### organization
+23: if (!detail) return 'Не удалось сохранить';
+35: return 'Не удалось сохранить';
+105: <h1 className="text-2xl md:text-3xl font-bold text-gray-800">Организация</h1>
+125: <label className="block text-sm font-medium text-gray-700 mb-2">Адрес</label>
+132: placeholder="г. Екатеринбург, ул. ..."
+137: <label className="block text-sm font-medium text-gray-700 mb-2">Телефон на сайте</label>
+143: placeholder="+7 (343) 344-87-55"
+151: <label className="block text-sm font-medium text-gray-700 mb-2">ИНН</label>
+158: placeholder="10 или 12 цифр"
+164: <label className="block text-sm font-medium text-gray-700 mb-2">КПП</label>
+171: placeholder="9 цифр"
+179: <label className="block text-sm font-medium text-gray-700 mb-2">Реквизиты</label>
+186: placeholder="Название организации, р/с, к/с, БИК, банк и т.д."
+191: <button
+198: {isSaving ? 'Сохранение...' : 'Сохранить'}
+
+### settings
+8: useGetPaymentQrCodeQuery,
+9: useUploadPaymentQrCodeMutation,
+52: const { data: paymentQr, isLoading: isLoadingQr, refetch: refetchQr } = useGetPaymentQrCodeQuery(undefined, {
+55: const [uploadPaymentQrCode, { isLoading: isUploadingQr }] = useUploadPaymentQrCodeMutation();
+56: const qrFileInputRef = useRef(null);
+203: toast.error('Введите название единицы измерения');
+222: if (!window.confirm(`Удалить единицу «${unit.name}»?`)) return;
+231: const paymentQrImageUrl = paymentQr?.image_url
+232: ? `${SERVER_BASE_URL}${paymentQr.image_url}`
+235: const handleQrFileChange = async (e) => {
+239: await uploadPaymentQrCode(file).unwrap();
+240: toast.success('QR-код загружен');
+241: refetchQr();
+243: toast.error(err.data?.detail || 'Ошибка при загрузке QR-кода');
+245: if (qrFileInputRef.current) qrFileInputRef.current.value = '';
+264: <EmptyState title="Ошибка загрузки настроек" hint="Попробуйте обновить страницу" />
+271: <PageHeader title="Настройки" />
+275: <h2 className="mb-1 text-lg font-semibold text-gray-900">Телефон на сайте</h2>
+285: placeholder="+7 (343) 344-87-55"
+289: <Button type="submit" disabled={isUpdatingOrg}>
+290: {isUpdatingOrg ? 'Сохранение...' : 'Сохранить'}
+297: <h2 className="mb-1 text-lg font-semibold text-gray-900">Бронирование и цены</h2>
+332: <Button type="submit" disabled={isUpdating}>
+333: {isUpdating ? 'Сохранение...' : 'Сохранить настройки'}
+339: {/* QR-код для оплаты */}
+341: <h2 className="mb-1 text-lg font-semibold text-gray-900">QR-код для оплаты</h2>
+343: Показывается при выборе оплаты по QR в бронировании.
+345: {isLoadingQr ? (
+349: {paymentQrImageUrl ? (
+351: src={paymentQrImageUrl}
+352: alt="QR-код для оплаты"
+357: QR-код ещё не загружен
+362: ref={qrFileInputRef}
+366: onChange={handleQrFileChange}
+368: <Button
+370: onClick={() => qrFileInputRef.current?.click()}
+371: disabled={isUploadingQr}
+373: {isUploadingQr ? 'Загрузка...' : paymentQrImageUrl ? 'Заменить QR-код' : 'Загрузить QR-код'}
+384: <h2 className="text-lg font-semibold text-gray-900">Единицы измерения</h2>
+387: <Button size="sm" onClick={openAddUnit}>+ Добавить</Button>
+393: <EmptyState title="Нет единиц измерения" hint="Например: штуки, литры, килограммы" />
+395: <Table columns={['Название', 'Сокращение', '']}>
+402: <Button variant="secondary" size="sm" onClick={() => openEditUnit(unit)}>
+405: <Button variant="danger" size="sm" disabled={isDeletingUnit} onClick={() => handleDeleteUnit(unit)}>
+406: Удалить
+422: title={editingUnit ? 'Редактировать единицу' : 'Добавить единицу'}
+426: <Button variant="ghost" onClick={() => setUnitFormOpen(false)}>Отмена</Button>
+427: <Button type="submit" form="unit-form" disabled={isCreatingUnit || isUpdatingUnit}>
+428: {isCreatingUnit || isUpdatingUnit ? 'Сохранение...' : 'Сохранить'}
+435: label="Название"
+438: placeholder="например: Штуки"
+445: placeholder="например: шт"
+459: title="Изменение наценки"
+463: <Button
+472: <Button onClick={handleConfirmMarkupSave} disabled={isUpdating}>
+473: {isUpdating ? 'Сохранение...' : 'Сохранить'}
+479: Для товаров без ручной цены пересчёт выполнится автоматически.
+481: <label className="flex items-start gap-2 text-sm text-gray-800 cursor-pointer">
+488: <span>Также пересчитать товары с ценой, изменённой вручную (признак «ручная цена» будет снят)</span>

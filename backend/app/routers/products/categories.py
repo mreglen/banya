@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
@@ -7,6 +8,8 @@ from app.database import get_db
 from app.models import Category, Photo, Product
 from app.schemas import Category as CategorySchema, CategoryCreate, CategoryUpdate, WebsiteCategoryPreview, WebsiteCategoryProduct
 from app.image_utils import process_image_to_webp
+from app.security import require_permission
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin/categories", tags=["categories"])
 
@@ -15,7 +18,10 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @router.get("/", response_model=List[CategorySchema])
-def read_categories(db: Session = Depends(get_db)):
+def read_categories(
+    db: Session = Depends(get_db),
+    current_user = Depends(require_permission('storage:view')),
+):
     categories = db.query(Category)\
         .options(joinedload(Category.photos))\
         .filter(Category.parent_id.is_(None))\
@@ -24,7 +30,11 @@ def read_categories(db: Session = Depends(get_db)):
 
 
 @router.get("/{category_id}", response_model=CategorySchema)
-def get_category(category_id: int, db: Session = Depends(get_db)):
+def get_category(
+    category_id: int,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_permission('storage:view')),
+):
     category = db.query(Category)\
         .options(joinedload(Category.photos))\
         .filter(Category.id == category_id)\
@@ -35,7 +45,11 @@ def get_category(category_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=CategorySchema, status_code=201)
-def create_category(category: CategoryCreate, db: Session = Depends(get_db)):
+def create_category(
+    category: CategoryCreate,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_permission('storage:manage')),
+):
     db_category = Category(
         name=category.name,
         description=category.description,
@@ -61,7 +75,8 @@ def create_category(category: CategoryCreate, db: Session = Depends(get_db)):
 def update_category(
     category_id: int,
     category_update: CategoryUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(require_permission('storage:manage')),
 ):
     db_category = db.query(Category).filter(Category.id == category_id).first()
     if not db_category:
@@ -70,16 +85,15 @@ def update_category(
     was_visible_on_website = bool(db_category.is_visible_on_website)
 
     # Debug logging
-    print(f"Updating category {category_id}")
-    print(f"Received data: {category_update.model_dump()}")
-    print(f"Exclude unset: {category_update.model_dump(exclude_unset=True)}")
-
+    logger.info(f"Updating category {category_id}")
+    logger.info(f"Received data: {category_update.model_dump()}")
+    logger.info(f"Exclude unset: {category_update.model_dump(exclude_unset=True)}")
     # Обновляем основные поля
     update_data = category_update.model_dump(exclude_unset=True)
     
     # Explicitly handle is_visible_on_website to allow False values
     if "is_visible_on_website" in update_data:
-        print(f"Setting is_visible_on_website to: {update_data['is_visible_on_website']}")
+        logger.info(f"Setting is_visible_on_website to: {update_data['is_visible_on_website']}")
         db_category.is_visible_on_website = update_data["is_visible_on_website"]
         new_visible = bool(update_data["is_visible_on_website"])
         if new_visible and not was_visible_on_website:
@@ -116,7 +130,11 @@ def update_category(
 
 
 @router.delete("/{category_id}")
-def delete_category(category_id: int, db: Session = Depends(get_db)):
+def delete_category(
+    category_id: int,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_permission('storage:manage')),
+):
     category = db.query(Category).filter(Category.id == category_id).first()
     if not category:
         raise HTTPException(status_code=404, detail="Category not found")
@@ -133,7 +151,8 @@ def delete_category(category_id: int, db: Session = Depends(get_db)):
 async def upload_category_photos(
     category_id: int,
     files: Optional[List[UploadFile]] = File(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user = Depends(require_permission('storage:manage')),
 ):
     # Проверка существования категории
     db_category = db.query(Category).filter(Category.id == category_id).first()

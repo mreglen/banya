@@ -6,7 +6,7 @@ from pathlib import Path
 
 import paramiko
 
-HOST = os.environ.get("BANYA_SSH_HOST", "89.108.88.31")
+HOST = os.environ.get("BANYA_SSH_HOST", "194.67.125.47")
 USER = os.environ.get("BANYA_SSH_USER", "root")
 PASSWORD = os.environ.get("BANYA_SSH_PASSWORD", "")
 DEPLOY_DIR = Path(__file__).resolve().parent

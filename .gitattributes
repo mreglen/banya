@@ -1,0 +1,6 @@
+# Linux-скрипты и конфиги должны попадать на сервер с LF.
+*.sh text eol=lf
+update text eol=lf
+deploy/*.service text eol=lf
+deploy/*.conf text eol=lf
+deploy/*.inc text eol=lf

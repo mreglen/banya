@@ -27,7 +27,7 @@ describe('adminNavConfig', () => {
   test('employee bottom nav items', () => {
     const user = { is_admin: false, is_director: false };
     const items = getMobileBottomNavItems('employee', mockHasAccess, user);
-    expect(items.map((i) => i.id)).toEqual(['realization', 'bookings', 'storage', 'documents']);
+    expect(items.map((i) => i.id)).toEqual(['reservations', 'bookings', 'storage', 'sales']);
   });
 
   test('director bottom nav includes summary and finance', () => {
@@ -38,11 +38,12 @@ describe('adminNavConfig', () => {
     expect(items.some((i) => i.id === 'finance')).toBe(true);
   });
 
-  test('admin bottom nav includes system tab', () => {
+  test('admin bottom nav includes operations tabs', () => {
     const user = { is_admin: true };
     const hasAccess = () => true;
     const items = getMobileBottomNavItems('admin', hasAccess, user);
-    expect(items.some((i) => i.id === 'system')).toBe(true);
+    expect(items.some((i) => i.id === 'reservations')).toBe(true);
+    expect(items.some((i) => i.id === 'finance')).toBe(true);
   });
 
   test('more menu excludes bottom nav duplicates for employee', () => {
@@ -51,21 +52,21 @@ describe('adminNavConfig', () => {
     const paths = Object.values(sections).flat().map((i) => i.path);
     expect(paths).not.toContain('/admin/bookings');
     expect(paths).not.toContain('/admin/storage/nomenclature');
-    expect(paths).toContain('/admin/reservations');
+    expect(paths).toContain('/admin/documents/product-requests');
   });
 
   test('company section hidden for director in more menu', () => {
     const user = { is_director: true };
     const hasAccess = () => true;
     const sections = getMobileMoreItems('director', hasAccess, user);
-    expect(sections.company).toBeUndefined();
+    expect(sections.system).toBeUndefined();
   });
 
   test('company section visible for admin in more menu', () => {
     const user = { is_admin: true };
     const hasAccess = () => true;
     const sections = getMobileMoreItems('admin', hasAccess, user);
-    expect(sections.company?.some((i) => i.path === '/admin/company/user')).toBe(true);
+    expect(sections.system?.some((i) => i.path === '/admin/company/user')).toBe(true);
   });
 
   test('settings hidden for director in more menu', () => {
@@ -85,7 +86,7 @@ describe('adminNavConfig', () => {
   });
 
   test('mobile home path', () => {
-    expect(MOBILE_HOME_PATH).toBe('/admin/documents/realization');
+    expect(MOBILE_HOME_PATH).toBe('/admin/reservations');
   });
 
   test('isNavPathActive respects matchExact', () => {

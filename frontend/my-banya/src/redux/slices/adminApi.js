@@ -8,8 +8,6 @@ export const login = async (credentials) => {
   formData.append('username', credentials.emailOrPhone); // Backend expects 'username' field
   formData.append('password', credentials.password);
 
-  console.log('Login attempt for:', credentials.emailOrPhone);
-  console.log('API Base URL:', ADMIN_BASE_URL);
   
   // Determine which endpoint to use
   const endpoint = credentials.endpoint || 'login';
@@ -23,11 +21,9 @@ export const login = async (credentials) => {
   // Сохраняем токены сразу после успешного логина
   if (response.data && response.data.access_token) {
     localStorage.setItem('access_token', response.data.access_token);
-    console.log('✅ Access token saved to localStorage');
     
     if (response.data.refresh_token) {
       localStorage.setItem('refresh_token', response.data.refresh_token);
-      console.log('✅ Refresh token saved to localStorage');
     }
   }
   
@@ -83,7 +79,5 @@ export const revokeSession = (sessionId) => {
 };
 
 export const getProfile = () => {
-  const token = localStorage.getItem('access_token');
-  console.log('getProfile - Token:', token ? 'Present' : 'Missing');
   return apiClient.get(`${ADMIN_BASE_URL}/me`);
 };

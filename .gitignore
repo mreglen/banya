@@ -16,3 +16,13 @@ dist/
 
 # Uploads
 uploads/
+
+# Runtime/test artifacts
+*.log
+backups/
+auth_audit_output.txt
+backend_routes.json
+frontend_urls_raw.txt
+backend/test_results*.json
+backend/test_scenarios*.out
+backend/audit-current.txt

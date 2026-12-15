@@ -26,7 +26,8 @@ function ProductRequestReview() {
   const navigate = useNavigate();
   const user = useSelector((state) => state.auth.user);
   const hasAccess = useHasAccess();
-  const canManage = hasAccess('documents:manage');
+  const canReceive = hasAccess(['documents:create', 'documents:manage']);
+  const canManage = hasAccess(['documents:edit', 'documents:manage']);
   const canApprove = Boolean(user?.is_admin || user?.is_director);
 
   const { data: request, isLoading, isError, refetch } = useGetProductRequestByIdQuery(id);
@@ -129,7 +130,7 @@ function ProductRequestReview() {
             )}
           </div>
           <div className="flex flex-wrap gap-2">
-            {canManage && awaitingReceive.length > 0 && (
+            {canReceive && awaitingReceive.length > 0 && (
               <button
                 onClick={() => navigate(`/admin/documents/entrance/receive?requestId=${request.id}`)}
                 className="px-3 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm"
