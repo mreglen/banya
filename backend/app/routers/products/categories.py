@@ -30,6 +30,7 @@ def read_categories(
 
 
 @router.get("/{category_id}", response_model=CategorySchema)
+@router.get("/{category_id}/", response_model=CategorySchema, include_in_schema=False)
 def get_category(
     category_id: int,
     db: Session = Depends(get_db),
@@ -72,6 +73,7 @@ def create_category(
 
 
 @router.put("/{category_id}", response_model=CategorySchema)
+@router.put("/{category_id}/", response_model=CategorySchema, include_in_schema=False)
 def update_category(
     category_id: int,
     category_update: CategoryUpdate,
@@ -130,6 +132,7 @@ def update_category(
 
 
 @router.delete("/{category_id}")
+@router.delete("/{category_id}/", include_in_schema=False)
 def delete_category(
     category_id: int,
     db: Session = Depends(get_db),

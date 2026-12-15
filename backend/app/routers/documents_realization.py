@@ -27,6 +27,7 @@ def get_realization_documents(
 
 
 @router.get("/{doc_id}", response_model=RealizationDocumentRead)
+@router.get("/{doc_id}/", response_model=RealizationDocumentRead, include_in_schema=False)
 def get_realization_document(
     doc_id: int,
     db: Session = Depends(get_db),
@@ -47,6 +48,7 @@ def get_realization_document(
 
 
 @router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{doc_id}/", status_code=status.HTTP_204_NO_CONTENT, include_in_schema=False)
 def delete_realization_document(
     doc_id: int,
     db: Session = Depends(get_db),

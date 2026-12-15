@@ -189,6 +189,7 @@ def read_products(
              ).all()
 
 @router.get("/{product_id}", response_model=Product)
+@router.get("/{product_id}/", response_model=Product, include_in_schema=False)
 def read_product(
     product_id: int,
     db: Session = Depends(get_db),
@@ -203,6 +204,7 @@ def read_product(
     return product
 
 @router.put("/{product_id}", response_model=Product)
+@router.put("/{product_id}/", response_model=Product, include_in_schema=False)
 def update_product(
     product_id: int,
     product: ProductCreate,
@@ -334,6 +336,7 @@ def delete_product_photo(
     return {"message": "Фото успешно удалено"}
 
 @router.delete("/{product_id}", status_code=204)
+@router.delete("/{product_id}/", status_code=204, include_in_schema=False)
 def delete_product(
     product_id: int,
     db: Session = Depends(get_db),

@@ -27,7 +27,7 @@ export const productsApiSlice = createApi({
 
         deleteCategory: builder.mutation({
             query: (categoryId) => ({
-                url: `/admin/categories/${categoryId}/`,
+                url: `/admin/categories/${categoryId}`,
                 method: 'DELETE',
             }),
             invalidatesTags: (result, error, arg) => [
@@ -38,7 +38,7 @@ export const productsApiSlice = createApi({
 
         updateCategory: builder.mutation({
             query: ({ id, ...body }) => ({
-                url: `/admin/categories/${id}/`,
+                url: `/admin/categories/${id}`,
                 method: 'PUT',
                 body,
             }),
@@ -67,7 +67,7 @@ export const productsApiSlice = createApi({
                     : [{ type: 'Product', id: 'LIST' }],
         }),
         getProductById: builder.query({
-            query: (productId) => `/admin/products/${productId}/`,
+            query: (productId) => `/admin/products/${productId}`,
             providesTags: (result, error, id) => [{ type: 'Product', id }],
         }),
         getUnitsOfMeasurement: builder.query({
@@ -121,7 +121,7 @@ export const productsApiSlice = createApi({
 
         updateProduct: builder.mutation({
             query: (productData) => ({
-                url: `/admin/products/${productData.id}/`,
+                url: `/admin/products/${productData.id}`,
                 method: 'PUT',
                 body: productData,
             }),
@@ -268,7 +268,7 @@ export const productsApiSlice = createApi({
 
         deleteProduct: builder.mutation({
             query: (productId) => ({
-                url: `/admin/products/${productId}/`,
+                url: `/admin/products/${productId}`,
                 method: 'DELETE',
             }),
             invalidatesTags: (result, error, productId) => [
@@ -320,13 +320,13 @@ export const productsApiSlice = createApi({
         }),
 
         getRealizationDocumentById: builder.query({
-            query: (id) => `/admin/documents/realization/${id}/`,
+            query: (id) => `/admin/documents/realization/${id}`,
             providesTags: (result, error, id) => [{ type: 'RealizationDocument', id }],
         }),
 
         deleteRealizationDocument: builder.mutation({
             query: (id) => ({
-                url: `/admin/documents/realization/${id}/`,
+                url: `/admin/documents/realization/${id}`,
                 method: 'DELETE',
             }),
             invalidatesTags: [{ type: 'RealizationDocument', id: 'LIST' }, { type: 'Product', id: 'STOCK_LIST' }],
