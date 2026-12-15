@@ -19,7 +19,17 @@ function AuditLogDetailsModal({ log, onClose }) {
     const labels = {
       'CREATE': 'Создание',
       'UPDATE': 'Изменение',
-      'DELETE': 'Удаление'
+      'DELETE': 'Удаление',
+      'LOGIN': 'Вход',
+      'LOGIN_FAILED': 'Ошибка входа',
+      'LOGOUT': 'Выход',
+      'TOKEN_REFRESH': 'Обновление сессии',
+      'TOKEN_REFRESH_FAILED': 'Ошибка обновления сессии',
+      'SESSION_REVOKE': 'Отзыв сессии',
+      'PASSWORD_RESET_REQUEST': 'Запрос сброса пароля',
+      'PASSWORD_RESET_VERIFY': 'Проверка кода сброса',
+      'PASSWORD_RESET_COMPLETE': 'Пароль изменён',
+      'PASSWORD_RESET_FAILED': 'Ошибка сброса пароля'
     };
     return labels[action] || action;
   };
@@ -28,7 +38,17 @@ function AuditLogDetailsModal({ log, onClose }) {
     const colors = {
       'CREATE': 'bg-green-100 text-green-800',
       'UPDATE': 'bg-blue-100 text-blue-800',
-      'DELETE': 'bg-red-100 text-red-800'
+      'DELETE': 'bg-red-100 text-red-800',
+      'LOGIN': 'bg-green-100 text-green-800',
+      'LOGIN_FAILED': 'bg-red-100 text-red-800',
+      'LOGOUT': 'bg-gray-100 text-gray-800',
+      'TOKEN_REFRESH': 'bg-blue-100 text-blue-800',
+      'TOKEN_REFRESH_FAILED': 'bg-red-100 text-red-800',
+      'SESSION_REVOKE': 'bg-red-100 text-red-800',
+      'PASSWORD_RESET_REQUEST': 'bg-blue-100 text-blue-800',
+      'PASSWORD_RESET_VERIFY': 'bg-blue-100 text-blue-800',
+      'PASSWORD_RESET_COMPLETE': 'bg-green-100 text-green-800',
+      'PASSWORD_RESET_FAILED': 'bg-red-100 text-red-800'
     };
     return colors[action] || 'bg-gray-100 text-gray-800';
   };
@@ -90,7 +110,7 @@ function AuditLogDetailsModal({ log, onClose }) {
             <div className="bg-gray-50 p-3 rounded-lg">
               <div className="text-xs text-gray-500 mb-1">Пользователь:</div>
               <div className="text-sm md:text-base font-medium text-gray-800">
-                {log.user_full_name || '-'}
+                {log.user_full_name || 'Система/гость'}
               </div>
             </div>
             

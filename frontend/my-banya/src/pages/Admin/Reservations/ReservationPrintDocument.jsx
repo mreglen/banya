@@ -37,6 +37,7 @@ function ReservationPrintDocument() {
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const paymentMode = searchParams.get('payment');
+  const paymentComment = searchParams.get('payment_comment') || '';
   const advanceRaw = searchParams.get('advance') || '';
   const advanceFromUrl = Number.parseInt(String(advanceRaw).replace(/\D/g, ''), 10) || 0;
   const isQrPayment = paymentMode === 'qrcode';
@@ -47,7 +48,9 @@ function ReservationPrintDocument() {
         ? 'Наличные'
         : paymentMode === 'advance'
           ? 'Аванс'
-          : 'Не указан';
+          : paymentMode === 'custom'
+            ? paymentComment || 'Оплата принята'
+            : 'Не указан';
   const { data: reservation, isLoading, error, refetch } = useGetReservationByIdQuery(id, { skip: !id });
   const advanceAmount = advanceFromUrl || reservation?.prepayment || 0;
   const { data: statusOptions = [] } = useGetReservationStatusesQuery();
@@ -77,14 +80,14 @@ function ReservationPrintDocument() {
   const hasPromotionDiscount = Number(promotionSnapshot.discount_amount) > 0;
   const hasGiftProducts = (promotionSnapshot.gift_products || []).length > 0;
   const closedStatus = statusOptions.find(
-    (status) => String(status.status_name || '').trim().toLowerCase() === 'закрыт'
+    (status) => ['завершено', 'закрыт'].includes(String(status.status_name || '').trim().toLowerCase())
   );
-  const isAlreadyClosed = String(reservation?.status || '').trim().toLowerCase() === 'закрыт';
+  const isAlreadyClosed = ['завершено', 'закрыт'].includes(String(reservation?.status || '').trim().toLowerCase());
 
   const handleConfirmPayment = async () => {
     if (!reservation?.reservation_id) return;
     if (!closedStatus?.id) {
-      setConfirmError('Не найден статус "закрыт".');
+      setConfirmError('Не найден статус "Завершено".');
       return;
     }
     setConfirmError('');
@@ -229,9 +232,11 @@ function ReservationPrintDocument() {
               <span className="text-gray-700">Способ оплаты</span>
               <span className="text-right">{paymentLabel}</span>
             </div>
-            {paymentMode === 'advance' && (
+            {(paymentMode === 'advance' || paymentMode === 'custom') && (
               <div className="flex justify-between">
-                <span className="text-gray-700">Сумма аванса</span>
+                <span className="text-gray-700">
+                  {paymentMode === 'advance' ? 'Сумма аванса' : 'Сумма оплаты'}
+                </span>
                 <span>{formatMoney(advanceAmount)}</span>
               </div>
             )}
@@ -288,7 +293,7 @@ function ReservationPrintDocument() {
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
             <h3 className="text-lg font-semibold text-gray-900">Подтвердить оплату</h3>
             <p className="mt-2 text-sm text-gray-700">
-              После подтверждения оплаты статус брони изменится на <strong>закрыт</strong>.
+              После подтверждения оплаты статус брони изменится на <strong>Завершено</strong>.
             </p>
             {confirmError && (
               <p className="mt-2 text-sm text-red-600">{confirmError}</p>

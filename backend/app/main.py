@@ -9,8 +9,13 @@ from app.routers.seo import router as seo_router
 from fastapi.middleware.cors import CORSMiddleware
 import os
 import sys
+import json
 from pathlib import Path
 from sqlalchemy import text
+from jose import jwt, JWTError
+from app.audit_logger import write_audit_log
+from app.database import SessionLocal
+from app import auth as auth_module
 
 # Windows-консоль по умолчанию в cp1251 — debug-print с юникод-символами
 # ронял запросы целиком (UnicodeEncodeError внутри хендлеров)
@@ -48,6 +53,151 @@ class MaxBodySizeMiddleware(BaseHTTPMiddleware):
             return message
         
         return receive_with_limit
+
+
+class AuditMutationsMiddleware(BaseHTTPMiddleware):
+    """Фиксирует все изменяющие admin API запросы, включая отклонённые."""
+
+    AUDITED_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+    SKIP_PATHS = {
+        "/api/admin/login",
+        "/api/admin/login-with-remember",
+        "/api/admin/refresh",
+        "/api/admin/logout",
+        "/api/admin/password-reset/request",
+        "/api/admin/password-reset/verify",
+        "/api/admin/password-reset/complete",
+    }
+    ACTION_BY_METHOD = {
+        "POST": "CREATE",
+        "PUT": "UPDATE",
+        "PATCH": "UPDATE",
+        "DELETE": "DELETE",
+    }
+    DETAILED_SUCCESS_PREFIXES = (
+        "/api/admin/reservations",
+        "/api/admin/company/users",
+        "/api/admin/company/role",
+        "/api/admin/finance",
+    )
+
+    async def dispatch(self, request: Request, call_next):
+        should_audit = (
+            request.method in self.AUDITED_METHODS
+            and request.url.path.startswith("/api/")
+            and request.url.path not in self.SKIP_PATHS
+        )
+        payload = await self._extract_json_payload(request) if should_audit else None
+        response = await call_next(request)
+        path = request.url.path
+        if not should_audit:
+            return response
+
+        user_id = self._extract_user_id(request)
+        parts = [part for part in path.split("/") if part]
+        if len(parts) >= 3 and parts[1] == "admin":
+            entity_type = parts[2]
+            id_index = 3
+        else:
+            entity_type = parts[1] if len(parts) >= 2 else "api"
+            id_index = 2
+        entity_id = None
+        if len(parts) > id_index and parts[id_index].isdigit():
+            entity_id = int(parts[id_index])
+
+        query_params = {
+            key: ("***" if any(secret in key.lower() for secret in ("token", "password", "secret")) else value)
+            for key, value in request.query_params.items()
+        }
+        status_code = response.status_code
+        if status_code < 400 and any(path.startswith(prefix) for prefix in self.DETAILED_SUCCESS_PREFIXES):
+            return response
+        result = "успешно" if status_code < 400 else f"отклонено ({status_code})"
+        write_audit_log(
+            user_id=user_id,
+            action=self.ACTION_BY_METHOD.get(request.method, request.method),
+            entity_type=entity_type,
+            entity_id=entity_id,
+            details={
+                "source": "http_mutation",
+                "method": request.method,
+                "path": path,
+                "query_params": query_params,
+                "payload": payload,
+                "status_code": status_code,
+            },
+            summary=f"{request.method} {path}: {result}",
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+        )
+        return response
+
+    async def _extract_json_payload(self, request: Request):
+        content_type = request.headers.get("content-type", "")
+        if "application/json" not in content_type.lower():
+            return None
+        try:
+            content_length = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            content_length = 0
+        if content_length > 20000:
+            return {"_truncated": True, "reason": "payload_too_large"}
+
+        body = await request.body()
+        if not body:
+            return None
+
+        async def receive_once():
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        request._receive = receive_once
+        try:
+            parsed = json.loads(body.decode("utf-8"))
+            return self._sanitize_payload(parsed)
+        except Exception:
+            return {"_raw": body[:1000].decode("utf-8", errors="replace")}
+
+    def _sanitize_payload(self, value):
+        if isinstance(value, dict):
+            sanitized = {}
+            for key, item in value.items():
+                lowered = str(key).lower()
+                if any(secret in lowered for secret in ("password", "token", "secret", "refresh", "code")):
+                    sanitized[key] = "***"
+                else:
+                    sanitized[key] = self._sanitize_payload(item)
+            return sanitized
+        if isinstance(value, list):
+            return [self._sanitize_payload(item) for item in value[:100]]
+        if isinstance(value, str) and len(value) > 1000:
+            return value[:1000] + "…"
+        return value
+
+    def _extract_user_id(self, request: Request):
+        auth_header = request.headers.get("Authorization")
+        if not auth_header or not auth_header.startswith("Bearer "):
+            return None
+        token = auth_header.split(" ", 1)[1]
+        try:
+            payload = jwt.decode(token, auth_module.SECRET_KEY, algorithms=[auth_module.ALGORITHM])
+            user_id = payload.get("sub")
+            if not user_id:
+                return None
+            user_id = int(user_id)
+        except (JWTError, TypeError, ValueError):
+            return None
+
+        db = SessionLocal()
+        try:
+            session = db.query(models.UserSession).filter(
+                models.UserSession.token_hash == auth_module.hash_token(token),
+                models.UserSession.is_active == True,
+            ).first()
+            return user_id if session else None
+        except Exception:
+            return user_id
+        finally:
+            db.close()
 
 
 Base.metadata.create_all(bind=engine)
@@ -770,10 +920,47 @@ with engine.begin() as connection:
         )
     )
 
+    # Канонический набор статусов брони для админки. Старые варианты
+    # "закрыт"/"отменён" остаются как синонимы для уже созданных броней.
+    connection.execute(
+        text(
+            """
+            INSERT INTO reservation_status (status_name)
+            SELECT 'В ожидании'
+            WHERE NOT EXISTS (
+                SELECT 1 FROM reservation_status WHERE lower(trim(status_name)) = 'в ожидании'
+            )
+            UNION ALL
+            SELECT 'Подтверждено'
+            WHERE NOT EXISTS (
+                SELECT 1 FROM reservation_status WHERE lower(trim(status_name)) = 'подтверждено'
+            )
+            UNION ALL
+            SELECT 'В работе'
+            WHERE NOT EXISTS (
+                SELECT 1 FROM reservation_status WHERE lower(trim(status_name)) = 'в работе'
+            )
+            UNION ALL
+            SELECT 'Завершено'
+            WHERE NOT EXISTS (
+                SELECT 1 FROM reservation_status
+                WHERE lower(trim(status_name)) IN ('завершено', 'закрыт')
+            )
+            UNION ALL
+            SELECT 'Отменено'
+            WHERE NOT EXISTS (
+                SELECT 1 FROM reservation_status
+                WHERE lower(trim(status_name)) IN ('отменено', 'отменён', 'отменен')
+            )
+            """
+        )
+    )
+
 app = FastAPI(title='Бани', redirect_slashes=False)
 
 # Add middleware to increase body size limit
 app.add_middleware(MaxBodySizeMiddleware)
+app.add_middleware(AuditMutationsMiddleware)
 
 # CORS configuration - restrict to specific origins for security
 ALLOWED_ORIGINS = os.getenv(

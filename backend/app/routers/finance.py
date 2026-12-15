@@ -1,16 +1,30 @@
 from datetime import date, timedelta
 from typing import List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
 from sqlalchemy.orm import Session, joinedload
 
 from app import database, models, schemas
 from app.auth import get_current_user
 from app.security import require_permission
+from app.audit_logger import write_audit_log
 
 
 router = APIRouter(prefix="/finance", tags=["finance"])
 admin_router = APIRouter(prefix="/admin/finance", tags=["finance"])
+
+
+def _audit_finance(request: Request, user: models.User, action: str, entity_type: str, entity_id, summary: str, details=None):
+    write_audit_log(
+        user_id=user.user_id,
+        action=action,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        details=details,
+        summary=summary,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
 
 
 def check_admin_or_director(current_user: models.User = Depends(get_current_user)):
@@ -61,6 +75,7 @@ def get_accounts(
 @admin_router.post("/accounts", response_model=schemas.OrganizationAccountOut, status_code=status.HTTP_201_CREATED)
 def create_account(
     payload: schemas.OrganizationAccountCreate,
+    request: Request,
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(check_admin_or_director),
 ):
@@ -68,6 +83,11 @@ def create_account(
     db.add(row)
     db.commit()
     db.refresh(row)
+    _audit_finance(
+        request, current_user, "CREATE", "finance_account", row.id,
+        f"Создана касса/счёт {row.name or row.bank_name or row.id}",
+        payload.model_dump(),
+    )
     return row
 
 
@@ -75,6 +95,7 @@ def create_account(
 def update_account(
     account_id: int,
     payload: schemas.OrganizationAccountUpdate,
+    request: Request,
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(check_admin_or_director),
 ):
@@ -86,20 +107,32 @@ def update_account(
         setattr(row, key, value)
     db.commit()
     db.refresh(row)
+    _audit_finance(
+        request, current_user, "UPDATE", "finance_account", row.id,
+        f"Изменена касса/счёт {row.name or row.bank_name or row.id}",
+        {"updated_fields": updates},
+    )
     return row
 
 
 @admin_router.delete("/accounts/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_account(
     account_id: int,
+    request: Request,
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(check_admin_or_director),
 ):
     row = db.query(models.OrganizationAccount).filter(models.OrganizationAccount.id == account_id).first()
     if not row:
         raise HTTPException(status_code=404, detail="Счет не найден")
+    account_name = row.name or row.bank_name or f"Касса #{row.id}"
     db.delete(row)
     db.commit()
+    _audit_finance(
+        request, current_user, "DELETE", "finance_account", account_id,
+        f"Удалена касса/счёт {account_name}",
+        {"name": account_name},
+    )
     return
 
 
@@ -473,6 +506,7 @@ def get_account_balances(
 @admin_router.post("/manual", status_code=status.HTTP_201_CREATED)
 def create_manual_operation(
     payload: schemas.ManualFinanceOperationCreate,
+    request: Request,
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(require_permission('finance:manage')),
 ):
@@ -498,12 +532,25 @@ def create_manual_operation(
     db.add(row)
     db.commit()
     db.refresh(row)
+    _audit_finance(
+        request, current_user, "CREATE", "finance_operation", row.id,
+        f"Создана ручная финансовая операция: {'приход' if row.operation_type == 'income' else 'расход'} {row.amount} ₽",
+        {
+            "operation_type": row.operation_type,
+            "amount": row.amount,
+            "category": row.category,
+            "comment": row.comment,
+            "account_id": row.account_id,
+            "date": str(row.date),
+        },
+    )
     return {"id": row.id}
 
 
 @admin_router.delete("/manual/{operation_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_manual_operation(
     operation_id: int,
+    request: Request,
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(require_permission('finance:manage')),
 ):
@@ -512,6 +559,19 @@ def delete_manual_operation(
     ).first()
     if not row:
         raise HTTPException(status_code=404, detail="Операция не найдена")
+    operation_snapshot = {
+        "operation_type": row.operation_type,
+        "amount": row.amount,
+        "category": row.category,
+        "comment": row.comment,
+        "account_id": row.account_id,
+        "date": str(row.date),
+    }
     db.delete(row)
     db.commit()
+    _audit_finance(
+        request, current_user, "DELETE", "finance_operation", operation_id,
+        f"Удалена ручная финансовая операция #{operation_id} на {operation_snapshot['amount']} ₽",
+        operation_snapshot,
+    )
     return

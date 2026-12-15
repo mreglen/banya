@@ -409,7 +409,7 @@ def get_workspace(
             .join(models.ReservationStatus, models.Reservation.status_id == models.ReservationStatus.id)
             .filter(
                 func.date(models.Reservation.start_datetime) >= start_date,
-                func.lower(models.ReservationStatus.status_name) == "закрыт",
+                func.lower(models.ReservationStatus.status_name).in_(["завершено", "закрыт"]),
             )
             .scalar()
             or 0

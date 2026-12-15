@@ -15,9 +15,6 @@ import {
   useGetReservationStatusesQuery,
   useGetReservationsByDateQuery,
 } from '../../../redux/slices/reservationSlice';
-import { useGetPaymentQrCodeQuery } from '../../../redux/slices/settingsApiSlice';
-import { useGetFinanceAccountsQuery } from '../../../redux/slices/apiSlice';
-
 import ProductSelectionModal from '../../Admin/Documents/DocumentsEntrance/ProductSelectionModal';
 import {
   calculateBathBaseCost,
@@ -95,10 +92,6 @@ const normalizeGuestsDigits = (raw) => {
 
 const formatReceiptMoney = (value) => `${(value || 0).toLocaleString('ru-RU')} ₽`;
 
-const SERVER_BASE_URL = process.env.REACT_APP_API_URL
-  ? process.env.REACT_APP_API_URL.replace('/api', '')
-  : (window.location.origin || 'http://127.0.0.1:8000');
-
 const toPythonWeekday = (date) => (date.getDay() + 6) % 7;
 
 const getAutoHourlyRate = (bath, dateYmd, startTime = '12:00', durationHours = 1) =>
@@ -139,12 +132,11 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
     requiredCodes.some((code) => permissionCodes.has(code))
   );
   const isClosedBooking =
-    isEditing && String(booking?.status || '').trim().toLowerCase() === 'закрыт';
+    isEditing && ['завершено', 'закрыт'].includes(String(booking?.status || '').trim().toLowerCase());
   const canRevertClosed = !!(currentUser?.is_admin || currentUser?.is_director);
   const lockStatus = (isClosedBooking && !canRevertClosed) || !canManageReservation;
   const [updateReservation, { isLoading: isUpdating }] = useUpdateReservationMutation();
   const [createReservation, { isLoading: isCreating }] = useCreateReservationMutation();
-  const { data: financeAccounts = [] } = useGetFinanceAccountsQuery({ active_only: true });
   const [deleteReservation, { isLoading: isDeleting }] = useDeleteReservationMutation();
 
   let initialNewDate =
@@ -169,12 +161,10 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
 
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-  const [paymentModalView, setPaymentModalView] = useState('choose');
+  const [paymentForm, setPaymentForm] = useState({ amount: '', comment: '' });
+  const [paymentErrors, setPaymentErrors] = useState({});
   const [showReceipt, setShowReceipt] = useState(false);
   const [selectedPromotionIds, setSelectedPromotionIds] = useState([]);
-  const { data: paymentQr } = useGetPaymentQrCodeQuery(undefined, {
-    skip: !isPaymentModalOpen,
-  });
   const [validationErrors, setValidationErrors] = useState({});
   const [toast, setToast] = useState(null);
   const prevIsOpenRef = useRef(false);
@@ -884,30 +874,81 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
 
   const handleOpenPaymentModal = () => {
     if (!isEditing || !booking?.reservation_id) return;
-    setPaymentModalView('choose');
+    const totalCost = Number(booking?.total_cost ?? receiptSummary.totalCost ?? 0);
+    const alreadyPaid = Number(formData.prepayment !== '' ? formData.prepayment : (booking?.prepayment ?? 0));
+    const remainingAmount = Math.max(0, totalCost - alreadyPaid);
+    setPaymentForm({
+      amount: remainingAmount > 0 ? String(remainingAmount) : '',
+      comment: '',
+    });
+    setPaymentErrors({});
     setIsPaymentModalOpen(true);
   };
 
-  const handleCashPayment = () => {
+  const handleAcceptPayment = async () => {
     if (!booking?.reservation_id) return;
-    window.open(`/admin/reservations/print/${booking.reservation_id}?payment=cash`, '_blank', 'noopener,noreferrer');
-    setIsPaymentModalOpen(false);
-    setPaymentModalView('choose');
-  };
 
-  const handleQrPayment = () => {
-    if (!booking?.reservation_id) return;
-    setPaymentModalView('qr');
+    const amount = parseInt(String(paymentForm.amount).replace(/\D/g, ''), 10) || 0;
+    const comment = paymentForm.comment.trim();
+    const errors = {};
+
+    if (amount <= 0) {
+      errors.amount = 'Введите сумму оплаты';
+    }
+    if (!comment) {
+      errors.comment = 'Укажите, через что была произведена оплата';
+    }
+
+    const alreadyPaid = Number(formData.prepayment !== '' ? formData.prepayment : (booking?.prepayment ?? 0));
+    const totalCost = Number(booking?.total_cost ?? receiptSummary.totalCost ?? 0);
+    const nextPrepayment = alreadyPaid + amount;
+    if (totalCost > 0 && nextPrepayment > totalCost) {
+      errors.amount = `Сумма не может превышать остаток ${formatReceiptMoney(Math.max(0, totalCost - alreadyPaid))}`;
+    }
+
+    setPaymentErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    const paymentNote = `Оплата ${formatReceiptMoney(amount)} — ${comment}`;
+    const existingNotes = formData.notes?.trim();
+    const nextNotes = existingNotes ? `${existingNotes}\n${paymentNote}` : paymentNote;
+
+    try {
+      const updatePayload = {
+        id: booking.reservation_id,
+        prepayment: nextPrepayment,
+        notes: nextNotes,
+      };
+      const currentStatusId = Number(formData.status_id || booking?.status_id);
+      if (Number.isFinite(currentStatusId) && currentStatusId > 0) {
+        updatePayload.status_id = currentStatusId;
+      }
+      await updateReservation(updatePayload).unwrap();
+
+      setFormData((prev) => ({
+        ...prev,
+        prepayment: String(nextPrepayment),
+        notes: nextNotes,
+      }));
+      setIsPaymentModalOpen(false);
+      setPaymentForm({ amount: '', comment: '' });
+      setPaymentErrors({});
+      showToast('Оплата принята', 'success');
+      window.open(
+        `/admin/reservations/print/${booking.reservation_id}?payment=custom&advance=${amount}&payment_comment=${encodeURIComponent(comment)}`,
+        '_blank',
+        'noopener,noreferrer'
+      );
+    } catch (error) {
+      showToast(error?.data?.detail || 'Не удалось принять оплату', 'error');
+    }
   };
 
   const handleClosePaymentModal = () => {
     setIsPaymentModalOpen(false);
-    setPaymentModalView('choose');
+    setPaymentForm({ amount: '', comment: '' });
+    setPaymentErrors({});
   };
-
-  const paymentQrImageUrl = paymentQr?.image_url
-    ? `${SERVER_BASE_URL}${paymentQr.image_url}`
-    : null;
 
   const receiptSummary = useMemo(() => {
     if (!selectedBath || !formData.date || !formData.start_time) {
@@ -1495,22 +1536,6 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
                 </p>
               )}
             </div>
-            <div>
-              <label className="block text-base font-medium text-gray-700 mb-2">Касса оплаты</label>
-              <select
-                name="income_account_id"
-                value={formData.income_account_id}
-                onChange={handleChange}
-                className="w-full px-3 py-2.5 sm:px-4 sm:py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 text-base sm:text-lg"
-              >
-                <option value="">— не указана —</option>
-                {financeAccounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name || acc.bank_name || `Касса #${acc.id}`}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
 
           {/* Комментарий */}
@@ -1887,75 +1912,90 @@ function AddBookingModal({ isOpen, onClose, booking, selectedDate, onEditSuccess
 
         {isPaymentModalOpen && (
           <div className="fixed inset-0 z-[70] bg-black/40 flex items-center justify-center p-4">
-            <div className={`w-full rounded-2xl bg-white p-5 shadow-2xl ${
-              paymentModalView === 'qr' ? 'max-w-md' : 'max-w-sm'
-            }`}>
-              {paymentModalView === 'choose' ? (
-                <>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Выберите способ оплаты</h3>
-                  <div className="space-y-3">
-                    <button
-                      type="button"
-                      onClick={handleCashPayment}
-                      className="w-full rounded-xl bg-green-600 text-white py-2.5 px-4 font-medium hover:bg-green-700 transition"
-                    >
-                      Наличные
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleQrPayment}
-                      className="w-full rounded-xl bg-indigo-600 text-white py-2.5 px-4 font-medium hover:bg-indigo-700 transition"
-                    >
-                      QR-код
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleClosePaymentModal}
-                      className="w-full rounded-xl bg-gray-200 text-gray-800 py-2.5 px-4 font-medium hover:bg-gray-300 transition"
-                    >
-                      Отмена
-                    </button>
+            <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Приём оплаты</h3>
+
+              {receiptSummary.canCalculate && (
+                <div className="mb-4 rounded-xl bg-gray-50 px-4 py-3 text-sm text-gray-700">
+                  <div className="flex justify-between">
+                    <span>Итого по брони</span>
+                    <span className="font-semibold">{formatReceiptMoney(receiptSummary.totalCost)}</span>
                   </div>
-                </>
-              ) : (
-                <>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-2 text-center">Оплата по QR</h3>
-                  {receiptSummary.canCalculate && (
-                    <p className="text-center text-2xl font-bold text-gray-900 mb-4">
+                  <div className="mt-1 flex justify-between">
+                    <span>Остаток к оплате</span>
+                    <span className="font-semibold">
                       {formatReceiptMoney(Math.max(0, receiptSummary.totalCost - prepaymentAmount))}
-                    </p>
-                  )}
-                  {paymentQrImageUrl ? (
-                    <div className="flex justify-center mb-4">
-                      <img
-                        src={paymentQrImageUrl}
-                        alt="QR-код для оплаты"
-                        className="w-full max-w-[320px] rounded-xl border border-gray-200 shadow-sm"
-                      />
-                    </div>
-                  ) : (
-                    <div className="mb-4 rounded-xl border border-dashed border-amber-300 bg-amber-50 p-4 text-center text-sm text-amber-800">
-                      QR-код не загружен. Загрузите его в разделе «Настройки».
-                    </div>
-                  )}
-                  <div className="space-y-3">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentModalView('choose')}
-                      className="w-full rounded-xl bg-gray-200 text-gray-800 py-2.5 px-4 font-medium hover:bg-gray-300 transition"
-                    >
-                      Назад
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleClosePaymentModal}
-                      className="w-full rounded-xl bg-indigo-600 text-white py-2.5 px-4 font-medium hover:bg-indigo-700 transition"
-                    >
-                      Закрыть
-                    </button>
+                    </span>
                   </div>
-                </>
+                </div>
               )}
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Сумма оплаты <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={paymentForm.amount}
+                    onChange={(e) => {
+                      setPaymentForm((prev) => ({
+                        ...prev,
+                        amount: e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, ''),
+                      }));
+                      setPaymentErrors((prev) => ({ ...prev, amount: undefined }));
+                    }}
+                    placeholder="Например, 5600"
+                    className={`w-full rounded-xl border px-4 py-2.5 outline-none transition focus:ring-2 focus:ring-indigo-500 ${
+                      paymentErrors.amount ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                    }`}
+                  />
+                  {paymentErrors.amount && (
+                    <p className="mt-1 text-sm text-red-600">{paymentErrors.amount}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Комментарий <span className="text-red-500">*</span>
+                  </label>
+                  <textarea
+                    value={paymentForm.comment}
+                    onChange={(e) => {
+                      setPaymentForm((prev) => ({ ...prev, comment: e.target.value }));
+                      setPaymentErrors((prev) => ({ ...prev, comment: undefined }));
+                    }}
+                    placeholder="Например: наличные, QR-код, перевод на карту"
+                    rows={3}
+                    className={`w-full rounded-xl border px-4 py-2.5 outline-none transition focus:ring-2 focus:ring-indigo-500 resize-none ${
+                      paymentErrors.comment ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                    }`}
+                  />
+                  {paymentErrors.comment && (
+                    <p className="mt-1 text-sm text-red-600">{paymentErrors.comment}</p>
+                  )}
+                </div>
+
+                <div className="flex gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleAcceptPayment}
+                    disabled={isUpdating}
+                    className="flex-1 rounded-xl bg-green-600 text-white py-2.5 px-4 font-medium hover:bg-green-700 transition disabled:opacity-50"
+                  >
+                    {isUpdating ? 'Сохранение...' : 'Принять оплату'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClosePaymentModal}
+                    disabled={isUpdating}
+                    className="flex-1 rounded-xl bg-gray-200 text-gray-800 py-2.5 px-4 font-medium hover:bg-gray-300 transition disabled:opacity-50"
+                  >
+                    Отмена
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}

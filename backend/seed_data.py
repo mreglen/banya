@@ -27,7 +27,7 @@ def dt(day_offset, hour, minute=0):
 try:
     # === 1. Статусы броней ===
     if db.query(ReservationStatus).count() == 0:
-        for name in ['в ожидании', 'в работе', 'закрыт', 'отменён']:
+        for name in ['В ожидании', 'Подтверждено', 'В работе', 'Завершено', 'Отменено']:
             db.add(ReservationStatus(status_name=name))
         db.commit()
         print('1. Статусы созданы')

@@ -26,27 +26,78 @@ const formatDate = (dateString) => {
   });
 };
 
-const ACTION_COLORS = { CREATE: 'green', UPDATE: 'blue', DELETE: 'red' };
-const ACTION_LABELS = { CREATE: 'Создание', UPDATE: 'Изменение', DELETE: 'Удаление' };
+const ACTION_COLORS = {
+  CREATE: 'green',
+  UPDATE: 'blue',
+  DELETE: 'red',
+  LOGIN: 'green',
+  LOGIN_FAILED: 'red',
+  LOGOUT: 'gray',
+  TOKEN_REFRESH: 'blue',
+  TOKEN_REFRESH_FAILED: 'red',
+  SESSION_REVOKE: 'red',
+  PASSWORD_RESET_REQUEST: 'blue',
+  PASSWORD_RESET_VERIFY: 'blue',
+  PASSWORD_RESET_COMPLETE: 'green',
+  PASSWORD_RESET_FAILED: 'red',
+};
+const ACTION_LABELS = {
+  CREATE: 'Создание',
+  UPDATE: 'Изменение',
+  DELETE: 'Удаление',
+  LOGIN: 'Вход',
+  LOGIN_FAILED: 'Ошибка входа',
+  LOGOUT: 'Выход',
+  TOKEN_REFRESH: 'Обновление сессии',
+  TOKEN_REFRESH_FAILED: 'Ошибка обновления сессии',
+  SESSION_REVOKE: 'Отзыв сессии',
+  PASSWORD_RESET_REQUEST: 'Запрос сброса пароля',
+  PASSWORD_RESET_VERIFY: 'Проверка кода сброса',
+  PASSWORD_RESET_COMPLETE: 'Пароль изменён',
+  PASSWORD_RESET_FAILED: 'Ошибка сброса пароля',
+};
 
 const ENTITY_NAMES = {
+  auth: 'Авторизация',
   reservation: 'Бронь',
+  reservations: 'Брони',
   user: 'Пользователь',
+  users: 'Пользователи',
+  role: 'Роль',
   product: 'Товар',
+  products: 'Товары',
   category: 'Категория',
+  categories: 'Категории',
   bath: 'Баня',
+  baths: 'Бани',
   promotion: 'Акция',
+  promotions: 'Акции',
   booking: 'Заявка',
+  bookings: 'Заявки',
   settings: 'Настройки',
+  finance: 'Финансы',
+  finance_account: 'Касса/счёт',
+  finance_operation: 'Финансовая операция',
+  documents: 'Документы',
+  company: 'Сотрудники/роли',
 };
 
 const ENTITY_OPTIONS = [
+  ['auth', 'Авторизация'],
   ['reservation', 'Брони'],
   ['user', 'Пользователи'],
+  ['role', 'Роли'],
   ['product', 'Товары'],
+  ['products', 'Товары API'],
   ['category', 'Категории'],
-  ['bath', 'Бани'],
-  ['promotion', 'Акции'],
+  ['baths', 'Бани'],
+  ['promotions', 'Акции'],
+  ['finance', 'Финансы'],
+  ['finance_account', 'Кассы'],
+  ['finance_operation', 'Финансовые операции'],
+  ['documents', 'Документы'],
+  ['settings', 'Настройки'],
+  ['bookings', 'Заявки сайта'],
 ];
 
 const INITIAL_FILTERS = {
@@ -138,7 +189,7 @@ function AdministratorPageNew() {
               {auditLogs.map((log) => (
                 <Tr key={log.id} onClick={() => setSelectedLog(log)}>
                   <Td className="whitespace-nowrap text-gray-500">{formatDate(log.created_at)}</Td>
-                  <Td className="whitespace-nowrap">{log.user_name || log.user_email || '—'}</Td>
+                  <Td className="whitespace-nowrap">{log.user_full_name || 'Система/гость'}</Td>
                   <Td>
                     <Badge color={ACTION_COLORS[log.action] || 'gray'}>
                       {ACTION_LABELS[log.action] || log.action || '—'}
@@ -148,7 +199,7 @@ function AdministratorPageNew() {
                     {ENTITY_NAMES[log.entity_type] || log.entity_type || '—'}
                     {log.entity_id ? ` #${log.entity_id}` : ''}
                   </Td>
-                  <Td className="max-w-64 truncate text-gray-600">{log.description || '—'}</Td>
+                  <Td className="max-w-64 truncate text-gray-600">{log.summary || '—'}</Td>
                 </Tr>
               ))}
             </Table>

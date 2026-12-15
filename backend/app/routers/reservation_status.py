@@ -18,4 +18,22 @@ def get_reservation_statuses(
     Получить все возможные статусы бронирований.
     """
     statuses = db.query(models.ReservationStatus).all()
-    return statuses
+    statuses_by_name = {}
+    for status in statuses:
+        if isinstance(status.status_name, str):
+            statuses_by_name.setdefault(status.status_name.strip().lower(), status)
+
+    canonical_statuses = [
+        ("В ожидании", ["в ожидании"]),
+        ("Подтверждено", ["подтверждено"]),
+        ("В работе", ["в работе"]),
+        ("Завершено", ["завершено", "закрыт"]),
+        ("Отменено", ["отменено", "отменён", "отменен"]),
+    ]
+
+    result = []
+    for display_name, aliases in canonical_statuses:
+        status = next((statuses_by_name[alias] for alias in aliases if alias in statuses_by_name), None)
+        if status:
+            result.append(schemas.ReservationStatusBase(id=status.id, status_name=display_name))
+    return result

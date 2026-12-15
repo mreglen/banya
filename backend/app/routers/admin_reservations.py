@@ -51,7 +51,7 @@ def _is_closed_status(db: Session, status_id: int) -> bool:
     return bool(
         status_obj
         and isinstance(status_obj.status_name, str)
-        and status_obj.status_name.strip().lower() == "закрыт"
+        and status_obj.status_name.strip().lower() in {"завершено", "закрыт", "completed", "closed"}
     )
 
 
@@ -557,6 +557,8 @@ def update_reservation(
         old_end_datetime = db_reservation.end_datetime
         old_total_cost = float(db_reservation.total_cost or 0)
         old_income_account_id = db_reservation.income_account_id
+        old_prepayment = db_reservation.prepayment or 0
+        old_notes = db_reservation.notes
         logger.info(f"Old values: status={old_status_id}, bath={old_bath_id}")
         old_status_obj = db.query(models.ReservationStatus).filter(
             models.ReservationStatus.id == old_status_id
@@ -592,7 +594,7 @@ def update_reservation(
 
             # Проверяем откат из статуса "закрыт": разрешено только админам и директорам
             if reservation.status_id != old_status_id:
-                if old_status_name == "закрыт":
+                if old_status_name and old_status_name.strip().lower() in {"завершено", "закрыт", "completed", "closed"}:
                     if not (current_user.is_admin or current_user.is_director):
                         logger.info(f"❌ User {current_user.user_id} cannot revert closed reservation {id}")
                         raise HTTPException(
@@ -911,6 +913,31 @@ def update_reservation(
         summary = f"Изменил бронь #{id} на {start_dt.strftime('%d.%m.%Y %H:%M')}-{end_dt.strftime('%H:%M')}, баня: {bath.name if bath else 'Не указано'}, клиент: {db_reservation.client_name}"
         if product_list_str:
             summary += f", товары: {product_list_str}"
+
+        changed_details = {}
+        if old_status_id != db_reservation.status_id:
+            changed_details["status"] = {"from": old_status_name, "to": status_name}
+        if old_prepayment != (db_reservation.prepayment or 0):
+            changed_details["prepayment"] = {
+                "from": old_prepayment,
+                "to": db_reservation.prepayment or 0,
+                "delta": (db_reservation.prepayment or 0) - old_prepayment,
+            }
+        if old_notes != db_reservation.notes:
+            changed_details["notes"] = {"from": old_notes, "to": db_reservation.notes}
+        if old_income_account_id != db_reservation.income_account_id:
+            changed_details["income_account_id"] = {"from": old_income_account_id, "to": db_reservation.income_account_id}
+        if old_start_datetime != db_reservation.start_datetime:
+            changed_details["start_datetime"] = {"from": str(old_start_datetime), "to": str(db_reservation.start_datetime)}
+        if old_end_datetime != db_reservation.end_datetime:
+            changed_details["end_datetime"] = {"from": str(old_end_datetime), "to": str(db_reservation.end_datetime)}
+        if old_total_cost != float(db_reservation.total_cost or 0):
+            changed_details["total_cost"] = {"from": old_total_cost, "to": db_reservation.total_cost}
+
+        prepayment_delta = (db_reservation.prepayment or 0) - old_prepayment
+        payment_only_update = set(update_data.keys()).issubset({"status_id", "prepayment", "notes"}) and prepayment_delta > 0
+        if payment_only_update:
+            summary = f"Принял оплату {prepayment_delta} ₽ по брони #{id}, клиент: {db_reservation.client_name}. Всего оплачено: {db_reservation.prepayment or 0} ₽"
         
         from app.audit_logger import log_detailed_action
         background_tasks.add_task(
@@ -920,7 +947,12 @@ def update_reservation(
             action="UPDATE",
             entity_type="reservation",
             entity_id=id,
-            details={"client_name": db_reservation.client_name},
+            details={
+                "client_name": db_reservation.client_name,
+                "changes": changed_details,
+                "payment_delta": prepayment_delta if prepayment_delta else None,
+                "submitted_fields": sorted(update_data.keys()),
+            },
             summary=summary,
             bath_name=bath.name if bath else None,
             client_name=db_reservation.client_name,
