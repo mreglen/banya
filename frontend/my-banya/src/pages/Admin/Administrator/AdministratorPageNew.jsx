@@ -40,6 +40,8 @@ const ACTION_COLORS = {
   PASSWORD_RESET_VERIFY: 'blue',
   PASSWORD_RESET_COMPLETE: 'green',
   PASSWORD_RESET_FAILED: 'red',
+  MARK_FOR_DELETION: 'yellow',
+  UNMARK_FOR_DELETION: 'green',
 };
 const ACTION_LABELS = {
   CREATE: 'Создание',
@@ -55,6 +57,8 @@ const ACTION_LABELS = {
   PASSWORD_RESET_VERIFY: 'Проверка кода сброса',
   PASSWORD_RESET_COMPLETE: 'Пароль изменён',
   PASSWORD_RESET_FAILED: 'Ошибка сброса пароля',
+  MARK_FOR_DELETION: 'Пометка на удаление',
+  UNMARK_FOR_DELETION: 'Снятие пометки на удаление',
 };
 
 const ENTITY_NAMES = {

@@ -54,7 +54,8 @@ export const DESKTOP_NAV = [
   {
     section: 'Товары и склад',
     items: [
-      { id: 'storage', path: '/admin/storage/nomenclature', label: 'Все товары', icon: 'barcode', permission: 'storage:view', matchPrefix: '/admin/storage' },
+      { id: 'storage', path: '/admin/storage/nomenclature', label: 'Все товары', icon: 'barcode', permission: 'storage:view', matchPrefix: '/admin/storage', excludePrefix: '/admin/storage/deletion-requests' },
+      { id: 'deletionRequests', path: '/admin/storage/deletion-requests', label: 'Товары на удаление', icon: 'trash', permission: 'storage:manage', adminOnly: true },
       { id: 'entrance', path: '/admin/documents/entrance', label: 'Приём товара', icon: 'filePlus', permission: 'documents:view', matchPrefix: '/admin/documents/entrance' },
       { id: 'writeoff', path: '/admin/documents/writeoff', label: 'Списания', icon: 'fileMinus', permission: 'documents:view', matchPrefix: '/admin/documents/writeoff' },
       { id: 'requests', path: '/admin/documents/product-requests', label: 'Заявки на закупку', icon: 'clipboard', permission: 'documents:view', matchPrefix: '/admin/documents/product-requests' },
@@ -111,6 +112,7 @@ export const MOBILE_MORE_ITEMS = [
   { path: '/admin/baths', label: 'Бани', section: 'operations', permission: 'baths:view' },
   { path: '/admin/promotions', label: 'Акции', section: 'operations', permission: 'promotions:view' },
   { path: '/admin/storage/nomenclature', label: 'Все товары', section: 'storage', permission: 'storage:view' },
+  { path: '/admin/storage/deletion-requests', label: 'Товары на удаление', section: 'storage', permission: 'storage:manage', adminOnly: true },
   { path: '/admin/documents/entrance', label: 'Приём товара', section: 'storage', permission: 'documents:view' },
   { path: '/admin/documents/writeoff', label: 'Списания', section: 'storage', permission: 'documents:view' },
   { path: '/admin/documents/product-requests', label: 'Заявки на закупку', section: 'storage', permission: 'documents:view' },
@@ -126,6 +128,7 @@ export const MOBILE_MORE_ITEMS = [
  * @param {object} item
  */
 export function isNavPathActive(pathname, item) {
+  if (item.excludePrefix && pathname.startsWith(item.excludePrefix)) return false;
   if (item.matchExact) {
     return pathname === item.path || pathname === `${item.path}/`;
   }
@@ -198,6 +201,7 @@ export const ADMIN_PAGE_TITLES = {
   '/admin/documents/realization': 'Продажи',
   '/admin/documents/product-requests': 'Заявки на закупку',
   '/admin/storage/nomenclature': 'Склад',
+  '/admin/storage/deletion-requests': 'Товары на удаление',
   '/admin/settings': 'Настройки',
   '/admin/bookings': 'Заявки с сайта',
   '/admin/baths': 'Бани',

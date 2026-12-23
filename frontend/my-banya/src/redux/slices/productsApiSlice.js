@@ -266,6 +266,37 @@ export const productsApiSlice = createApi({
             ],
         }),
 
+        getProductsMarkedForDeletion: builder.query({
+            query: () => '/admin/products/deletion-requests/',
+            providesTags: [{ type: 'Product', id: 'DELETION_LIST' }],
+        }),
+
+        markProductForDeletion: builder.mutation({
+            query: (productId) => ({
+                url: `/admin/products/${productId}/mark-for-deletion`,
+                method: 'POST',
+            }),
+            invalidatesTags: (result, error, productId) => [
+                { type: 'Product', id: 'LIST' },
+                { type: 'Product', id: 'STOCK_LIST' },
+                { type: 'Product', id: 'DELETION_LIST' },
+                { type: 'Product', id: productId },
+            ],
+        }),
+
+        unmarkProductForDeletion: builder.mutation({
+            query: (productId) => ({
+                url: `/admin/products/${productId}/unmark-for-deletion`,
+                method: 'POST',
+            }),
+            invalidatesTags: (result, error, productId) => [
+                { type: 'Product', id: 'LIST' },
+                { type: 'Product', id: 'STOCK_LIST' },
+                { type: 'Product', id: 'DELETION_LIST' },
+                { type: 'Product', id: productId },
+            ],
+        }),
+
         deleteProduct: builder.mutation({
             query: (productId) => ({
                 url: `/admin/products/${productId}`,
@@ -273,6 +304,8 @@ export const productsApiSlice = createApi({
             }),
             invalidatesTags: (result, error, productId) => [
                 { type: 'Product', id: 'LIST' },
+                { type: 'Product', id: 'STOCK_LIST' },
+                { type: 'Product', id: 'DELETION_LIST' },
                 { type: 'Product', id: productId }
             ],
         }),
@@ -337,6 +370,9 @@ export const productsApiSlice = createApi({
 
 export const {
     useDeleteProductMutation,
+    useGetProductsMarkedForDeletionQuery,
+    useMarkProductForDeletionMutation,
+    useUnmarkProductForDeletionMutation,
     useGetCategoriesQuery,
     useCreateCategoryMutation,
     useDeleteCategoryMutation,

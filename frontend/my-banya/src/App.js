@@ -97,6 +97,7 @@ const ProductRequestReview = lazyWithRetry(() => import('./pages/Admin/Documents
 const Storage = lazyWithRetry(() => import('./pages/Admin/Storage/Storage'));
 const Product = lazyWithRetry(() => import('./pages/Admin/Storage/Product'));
 const AddStorageProduct = lazyWithRetry(() => import('./pages/Admin/Storage/AddStorageProduct'));
+const ProductDeletionRequests = lazyWithRetry(() => import('./pages/Admin/Storage/ProductDeletionRequests'));
 const DocumentsRealization = lazyWithRetry(() => import('./pages/Admin/Documents/DocumentsRealization/DocumentsRealization'));
 const Users = lazyWithRetry(() => import('./pages/Admin/Company/Staffs/Users'));
 const UserForm = lazyWithRetry(() => import('./pages/Admin/Company/Staffs/UserForm'));
@@ -242,6 +243,7 @@ function AppWithLayout() {
           <Route path="documents/realization" element={withAdminSuspense(<RoleBasedRoute requiredPermission="documents:view"><DocumentsRealization /></RoleBasedRoute>)} />          <Route path="company/user" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="staff:view"><Users /></RoleBasedRoute>)} />
           <Route path="company/user/edit/:id" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="staff:manage"><UserForm /></RoleBasedRoute>)} />
           <Route path="company/user/add" element={withAdminSuspense(<RoleBasedRoute adminOnly requiredPermission="staff:manage"><UserForm /></RoleBasedRoute>)} />          <Route path="company/organization" element={withAdminSuspense(<RoleBasedRoute adminOnly><Organization /></RoleBasedRoute>)} />
+          <Route path="storage/deletion-requests" element={withAdminSuspense(<RoleBasedRoute adminOnly><ProductDeletionRequests /></RoleBasedRoute>)} />
           <Route path="storage/nomenclature" element={withAdminSuspense(<RoleBasedRoute requiredPermission="storage:view"><Storage /></RoleBasedRoute>)} />
           <Route path="storage/nomenclature/add/product" element={withAdminSuspense(<RoleBasedRoute requiredPermission="storage:manage"><AddStorageProduct /></RoleBasedRoute>)} />
           <Route path="storage/product/:id" element={withAdminSuspense(<RoleBasedRoute requiredPermission="storage:view"><Product /></RoleBasedRoute>)} />          <Route path="add-product" element={<Navigate to="/admin/storage/nomenclature/add/product" replace />} />

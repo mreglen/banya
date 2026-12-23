@@ -1,12 +1,12 @@
 // src/pages/Admin/Storage/ProductList.jsx
 import React, { useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import {
     useGetUnitsOfMeasurementQuery,
     useCreateWriteOffDocumentMutation,
+    useMarkProductForDeletionMutation,
+    useUnmarkProductForDeletionMutation,
 } from '../../../redux/slices/productsApiSlice';
-import { markForDeletion, unmarkForDeletion } from '../../../redux/slices/deletionRequestsSlice';
 import ActionDropdown from '../../../components/UI/ActionDropdown/ActionDropdown';
 import { useHasAccess } from '../../../hooks/useHasAccess';
 import { toast } from 'react-hot-toast';
@@ -69,14 +69,14 @@ const ProductList = ({
     filterType,
     searchQuery = '',
 }) => {
-    const dispatch = useDispatch();
     const navigate = useNavigate();
     const hasAccess = useHasAccess();
     const canCreateRequest = hasAccess(['documents:create', 'documents:manage']);
     const canManageStorage = hasAccess('storage:manage');
-    const deletionArray = useSelector(state => state.deletionRequests);
     const { data: units = [] } = useGetUnitsOfMeasurementQuery();
     const [createWriteOff, { isLoading: isWritingOff }] = useCreateWriteOffDocumentMutation();
+    const [markProductForDeletion] = useMarkProductForDeletionMutation();
+    const [unmarkProductForDeletion] = useUnmarkProductForDeletionMutation();
 
     const [writeOffProductItem, setWriteOffProductItem] = useState(null);
     const [writeOffQty, setWriteOffQty] = useState('');
@@ -150,6 +150,20 @@ const ProductList = ({
         }
     };
 
+    const handleToggleDeletion = async (product) => {
+        try {
+            if (product.marked_for_deletion) {
+                await unmarkProductForDeletion(product.id).unwrap();
+                toast.success('Пометка на удаление снята');
+            } else {
+                await markProductForDeletion(product.id).unwrap();
+                toast.success('Товар помечен на удаление');
+            }
+        } catch (err) {
+            toast.error(err?.data?.detail || 'Не удалось изменить пометку на удаление');
+        }
+    };
+
     const buildActions = (product, markedForDeletion) => [
         {
             label: 'Редактировать',
@@ -195,21 +209,19 @@ const ProductList = ({
                 },
             ]
             : []),
-        {
-            label: markedForDeletion ? 'Снять с удаления' : 'Пометить на удаление',
-            icon: markedForDeletion ? '✓' : '',
-            color: markedForDeletion ? 'green' : 'red',
-            onClick: (e) => {
-                e?.stopPropagation?.();
-                if (markedForDeletion) {
-                    dispatch(unmarkForDeletion(product.id));
-                    toast.success('Пометка на удаление снята');
-                } else {
-                    dispatch(markForDeletion(product.id));
-                    toast.success('Товар помечен на удаление');
-                }
-            },
-        },
+        ...(canManageStorage
+            ? [
+                {
+                    label: markedForDeletion ? 'Снять с удаления' : 'Пометить на удаление',
+                    icon: markedForDeletion ? '✓' : '',
+                    color: markedForDeletion ? 'green' : 'red',
+                    onClick: (e) => {
+                        e?.stopPropagation?.();
+                        handleToggleDeletion(product);
+                    },
+                },
+            ]
+            : []),
     ];
 
     const writeOffUnit = writeOffProductItem
@@ -244,7 +256,7 @@ const ProductList = ({
                         <tbody className="divide-y divide-gray-200 text-sm">
                             {finalProducts.map((product) => {
                                 const categoryName = findCategoryName(categoriesTree, product.category_id);
-                                const markedForDeletion = deletionArray.includes(product.id);
+                                const markedForDeletion = Boolean(product.marked_for_deletion);
                                 const unitName = findUnitName(product.unit_id);
                                 const isLowStock = product.is_countable
                                     && (product.total_quantity || 0) < (product.min_stock || 0);
@@ -255,7 +267,16 @@ const ProductList = ({
                                         className="hover:bg-gray-50 cursor-pointer"
                                         onDoubleClick={() => handleEdit(product.id)}
                                     >
-                                        <td className="px-4 py-3 font-medium text-gray-900 w-[32%]">{product.name}</td>
+                                        <td className="px-4 py-3 font-medium text-gray-900 w-[32%]">
+                                            <div className="flex items-center gap-2">
+                                                <span>{product.name}</span>
+                                                {markedForDeletion && (
+                                                    <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-xs font-semibold border border-red-100">
+                                                        На удаление
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </td>
                                         <td className="px-4 py-3 text-gray-700 w-[24%]">{categoryName || '—'}</td>
                                         <td className={`px-4 py-3 w-[14%] text-right ${
                                             !product.is_countable
@@ -293,7 +314,7 @@ const ProductList = ({
                     <div className="md:hidden p-2 space-y-2">
                         {finalProducts.map((product) => {
                             const categoryName = findCategoryName(categoriesTree, product.category_id);
-                            const markedForDeletion = deletionArray.includes(product.id);
+                            const markedForDeletion = Boolean(product.marked_for_deletion);
                             const unitName = findUnitName(product.unit_id);
                             const isLowStock = product.is_countable
                                 && (product.total_quantity || 0) < (product.min_stock || 0);
@@ -304,7 +325,14 @@ const ProductList = ({
                                     className="border border-gray-200 rounded-lg p-3 bg-white cursor-pointer"
                                     onDoubleClick={() => handleEdit(product.id)}
                                 >
-                                    <div className="font-semibold text-gray-900 leading-snug">{product.name}</div>
+                                    <div className="font-semibold text-gray-900 leading-snug flex items-center gap-2 flex-wrap">
+                                        <span>{product.name}</span>
+                                        {markedForDeletion && (
+                                            <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-xs font-semibold border border-red-100">
+                                                На удаление
+                                            </span>
+                                        )}
+                                    </div>
                                     <div className="text-sm text-gray-500 mt-0.5">
                                         {categoryName || 'Без категории'}
                                     </div>

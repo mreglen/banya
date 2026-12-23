@@ -1,6 +1,8 @@
 import logging
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status, Request, BackgroundTasks
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.exc import IntegrityError
 from typing import List, Optional
 import os
 from pathlib import Path
@@ -20,9 +22,9 @@ from app.models import (
     WriteOffDocument,
     WriteOffDocumentItem,
 )
-from app.schemas import Product, ProductCreate, UnitOfMeasurementResponse, StockProduct, UnitOfMeasurementBase, ProductMovementRead
+from app.schemas import Product, ProductCreate, ProductDeletionRequestRead, UnitOfMeasurementResponse, StockProduct, UnitOfMeasurementBase, ProductMovementRead
 from app.auth import get_current_user
-from app.security import require_permission
+from app.security import require_permission, require_admin
 from app.audit_logger import log_detailed_action, get_client_ip
 from app.image_utils import process_image_to_webp
 logger = logging.getLogger(__name__)
@@ -266,6 +268,95 @@ def delete_unit_of_measurement(
     return
 
 
+@router.get("/deletion-requests/", response_model=list[ProductDeletionRequestRead])
+def get_products_marked_for_deletion(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin()),
+):
+    """Список товаров, ожидающих решения администратора об удалении."""
+    products = (
+        db.query(ProductModel)
+        .options(
+            joinedload(ProductModel.photos),
+            joinedload(ProductModel.unit),
+            joinedload(ProductModel.deletion_marked_by),
+        )
+        .filter(ProductModel.marked_for_deletion.is_(True))
+        .order_by(ProductModel.deletion_marked_at.desc().nullslast(), ProductModel.id.desc())
+        .all()
+    )
+    return [
+        ProductDeletionRequestRead(product=product, marked_by=product.deletion_marked_by)
+        for product in products
+    ]
+
+
+@router.post("/{product_id}/mark-for-deletion", response_model=Product)
+def mark_product_for_deletion(
+    product_id: int,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:manage')),
+):
+    product = db.query(ProductModel).filter(ProductModel.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    if not product.marked_for_deletion:
+        product.marked_for_deletion = True
+        product.deletion_marked_by_user_id = current_user.user_id
+        product.deletion_marked_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(product)
+        background_tasks.add_task(
+            log_detailed_action,
+            db=SessionLocal(),
+            user_id=current_user.user_id,
+            action="MARK_FOR_DELETION",
+            entity_type="product",
+            entity_id=product_id,
+            details={"name": product.name},
+            summary=f"Пометил товар «{product.name}» на удаление",
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("user-agent"),
+        )
+    return product
+
+
+@router.post("/{product_id}/unmark-for-deletion", response_model=Product)
+def unmark_product_for_deletion(
+    product_id: int,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:manage')),
+):
+    product = db.query(ProductModel).filter(ProductModel.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    if product.marked_for_deletion:
+        product.marked_for_deletion = False
+        product.deletion_marked_by_user_id = None
+        product.deletion_marked_at = None
+        db.commit()
+        db.refresh(product)
+        background_tasks.add_task(
+            log_detailed_action,
+            db=SessionLocal(),
+            user_id=current_user.user_id,
+            action="UNMARK_FOR_DELETION",
+            entity_type="product",
+            entity_id=product_id,
+            details={"name": product.name},
+            summary=f"Снял пометку на удаление с товара «{product.name}»",
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("user-agent"),
+        )
+    return product
+
+
 @router.get("/{product_id}", response_model=Product)
 @router.get("/{product_id}/", response_model=Product, include_in_schema=False)
 def read_product(
@@ -428,7 +519,14 @@ def delete_product(
     db.query(Photo).filter(Photo.product_id == product_id).delete()
 
     db.delete(product)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=400,
+            detail="Нельзя удалить товар: он используется в документах, бронях или акциях"
+        )
     return
 
 @router.get("/stock/products", response_model=list[StockProduct])

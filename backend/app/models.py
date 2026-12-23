@@ -140,11 +140,15 @@ class Product(Base):
     unit_id = Column(Integer, ForeignKey("units_of_measurement.id"), nullable=True)
     created_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    marked_for_deletion = Column(Boolean, nullable=False, default=False)
+    deletion_marked_by_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True)
+    deletion_marked_at = Column(DateTime(timezone=True), nullable=True)
 
     category = relationship("Category", back_populates="products")
     photos = relationship("Photo", back_populates="product")
     unit = relationship("UnitOfMeasurement")
     created_by = relationship("User", foreign_keys=[created_by_user_id])
+    deletion_marked_by = relationship("User", foreign_keys=[deletion_marked_by_user_id])
 
 
 class UnitOfMeasurement(Base):

@@ -714,6 +714,39 @@ with engine.begin() as connection:
             """
         )
     )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE products
+            ADD COLUMN IF NOT EXISTS marked_for_deletion BOOLEAN NOT NULL DEFAULT FALSE
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE products
+            ADD COLUMN IF NOT EXISTS deletion_marked_by_user_id INTEGER REFERENCES users(user_id)
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            ALTER TABLE products
+            ADD COLUMN IF NOT EXISTS deletion_marked_at TIMESTAMPTZ
+            """
+        )
+    )
+    connection.execute(
+        text(
+            """
+            CREATE INDEX IF NOT EXISTS ix_products_marked_for_deletion
+            ON products (marked_for_deletion)
+            WHERE marked_for_deletion = TRUE
+            """
+        )
+    )
     # Количества int -> float (идемпотентно через проверку типа)
     for table_name in (
         "entrance_document_items",

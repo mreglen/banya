@@ -498,9 +498,13 @@ class Product(ProductBase):
     photos: List[ProductPhotoOut] = []
     created_by_user_id: Optional[int] = None
     created_at: Optional[datetime] = None
+    marked_for_deletion: bool = False
+    deletion_marked_by_user_id: Optional[int] = None
+    deletion_marked_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
+
 
 
 # === Категории товаров (для склада) ===
@@ -560,6 +564,11 @@ class UserBrief(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class ProductDeletionRequestRead(BaseModel):
+    product: Product
+    marked_by: Optional[UserBrief] = None
 
 
 class EntranceDocumentItemBase(BaseModel):
