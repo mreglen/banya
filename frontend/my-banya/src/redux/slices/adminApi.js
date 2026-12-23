@@ -1,4 +1,5 @@
 import apiClient from '../../utils/apiClient';
+import { clearAuthStorage } from '../../utils/authStorage';
 
 // Используем базовый apiClient напрямую - он уже имеет все интерсепторы
 const ADMIN_BASE_URL = `/admin`;
@@ -63,10 +64,7 @@ export const logout = async () => {
     console.error('Logout error:', error);
   } finally {
     // Clear all tokens regardless of error
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    localStorage.removeItem('session_expires_at');
-    localStorage.removeItem('remember_me');
+    clearAuthStorage();
   }
 };
 

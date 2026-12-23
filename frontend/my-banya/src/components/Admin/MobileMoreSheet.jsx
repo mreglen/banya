@@ -2,15 +2,16 @@ import { NavLink } from 'react-router-dom';
 import { LogOut, X } from 'lucide-react';
 import { ADMIN_NAV_SECTIONS } from '../../config/adminNavConfig';
 import { useUnreadBookingsCount } from '../../hooks/useUnreadBookingsCount';
+import { logout } from '../../redux/slices/adminApi';
 
 function MobileMoreSheet({ isOpen, onClose, user, moreSections }) {
   const unreadBookingsCount = useUnreadBookingsCount();
 
   if (!isOpen) return null;
 
-  const handleLogout = () => {
-    localStorage.removeItem('access_token');
-    window.location.href = '/admin/login';
+  const handleLogout = async () => {
+    await logout();
+    window.location.replace('/admin/login');
   };
 
   const sectionOrder = ['operations', 'storage', 'system'];

@@ -9,6 +9,7 @@ import { getAdminPageTitle, getDesktopNavSections, isNavPathActive } from '../..
 import AdminMobileEntryRedirect from '../../components/Admin/AdminMobileEntryRedirect';
 import MobileBottomNav from '../../components/Admin/MobileBottomNav';
 import SeoHead from '../../components/Seo/SeoHead';
+import { logout } from '../../redux/slices/adminApi';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -80,9 +81,9 @@ function Admin() {
 
   const pageTitle = getAdminPageTitle(location.pathname);
 
-  const handleLogout = () => {
-    localStorage.removeItem('access_token');
-    window.location.href = '/admin/login';
+  const handleLogout = async () => {
+    await logout();
+    window.location.replace('/admin/login');
   };
 
   const canViewBookings = hasAccess('bookings:view');

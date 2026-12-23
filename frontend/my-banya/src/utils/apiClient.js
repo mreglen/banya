@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { clearAuthStorage } from './authStorage';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || '/api';
 
@@ -40,16 +41,17 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+    const requestUrl = originalRequest?.url || '';
+    const isLoginRequest = requestUrl.includes('/admin/login');
     
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (error.response?.status === 401 && !originalRequest._retry && !isLoginRequest) {
       // Проверяем, есть ли refresh token
       const refreshToken = localStorage.getItem('refresh_token');
       
       // Если нет refresh token, redirect на логин
       if (!refreshToken) {
         console.error('🔐 Authentication error: No refresh token');
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
+        clearAuthStorage();
         window.location.href = '/admin/login';
         return Promise.reject(error);
       }
@@ -101,10 +103,7 @@ apiClient.interceptors.response.use(
         console.error('❌ Token refresh failed:', refreshError);
         processQueue(refreshError, null);
         
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        localStorage.removeItem('session_expires_at');
-        localStorage.removeItem('remember_me');
+        clearAuthStorage();
         
         window.location.href = '/admin/login';
         return Promise.reject(refreshError);

@@ -7,6 +7,7 @@ import { login, getProfile } from '../../../redux/slices/adminApi'; // ← getPr
 import { toast } from 'react-hot-toast';
 import SeoHead from '../../../components/Seo/SeoHead';
 import { MOBILE_HOME_PATH } from '../../../config/adminNavConfig';
+import { clearAuthStorage } from '../../../utils/authStorage';
 
 function AdminLogin() {
   const navigate = useNavigate();
@@ -25,6 +26,7 @@ function AdminLogin() {
     e.preventDefault();
     setError('');
     setLoading(true);
+    clearAuthStorage();
 
     try {
       
@@ -50,7 +52,7 @@ function AdminLogin() {
       localStorage.setItem('session_expires_at', Date.now() + (expires_in * 1000));
       localStorage.setItem('remember_me', 'true'); // Always persistent
       
-      toast.success(`Добро пожаловать, ${user.first_name || 'Администратор'}!`);
+      toast.success(`Добро пожаловать, ${user.full_name || 'Администратор'}!`);
       const isMobile = window.matchMedia('(max-width: 767px)').matches;
       navigate(isMobile ? MOBILE_HOME_PATH : '/admin');
     } catch (err) {
@@ -58,10 +60,7 @@ function AdminLogin() {
       console.error('Response:', err.response?.data);
       toast.error(err.response?.data?.detail || 'Неверный логин или пароль');
       // Очищаем токены при ошибке
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      localStorage.removeItem('session_expires_at');
-      localStorage.removeItem('remember_me');
+      clearAuthStorage();
     } finally {
       setLoading(false);
     }
@@ -91,6 +90,7 @@ function AdminLogin() {
                 type="text"
                 id="emailOrPhone"
                 name="emailOrPhone"
+                autoComplete="username"
                 value={formData.emailOrPhone}
                 onChange={handleChange}
                 className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-transparent"
@@ -108,6 +108,7 @@ function AdminLogin() {
                   type={showPassword ? 'text' : 'password'}
                   id="password"
                   name="password"
+                  autoComplete="current-password"
                   value={formData.password}
                   onChange={handleChange}
                   className="w-full px-4 py-3 pr-12 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-transparent"

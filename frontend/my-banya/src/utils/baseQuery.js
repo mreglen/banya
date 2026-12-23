@@ -1,4 +1,5 @@
 import { fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import { clearAuthStorage } from './authStorage';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || '/api';
 const DEV_FALLBACK_API_URL = 'http://127.0.0.1:8000/api';
@@ -25,10 +26,7 @@ const fallbackBaseQuery = fetchBaseQuery({
 let refreshPromise = null;
 
 function clearSessionAndRedirect() {
-  localStorage.removeItem('access_token');
-  localStorage.removeItem('refresh_token');
-  localStorage.removeItem('session_expires_at');
-  localStorage.removeItem('remember_me');
+  clearAuthStorage();
   if (!window.location.pathname.startsWith('/admin/login')) {
     window.location.href = '/admin/login';
   }
@@ -89,8 +87,9 @@ const baseQueryWithReauth = async (args, api, extraOptions) => {
   let result = await executeWithFallback(args, api, extraOptions);
   const url = typeof args === 'string' ? args : args.url;
   const isRefreshRequest = url?.includes('/admin/refresh');
+  const isLoginRequest = url?.includes('/admin/login');
 
-  if (result?.error?.status === 401 && !isRefreshRequest) {
+  if (result?.error?.status === 401 && !isRefreshRequest && !isLoginRequest) {
     try {
       await refreshAccessToken();
       result = await executeWithFallback(args, api, extraOptions);

@@ -1,5 +1,6 @@
 // src/redux/slices/authSlice.js
 import { createSlice } from '@reduxjs/toolkit';
+import { clearAuthStorage } from '../../utils/authStorage';
 
 const initialState = {
   user: JSON.parse(localStorage.getItem('user') || 'null'),
@@ -20,9 +21,7 @@ const authSlice = createSlice({
     logOut: (state) => {
       state.user = null;
       state.token = null;
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('user');
-      localStorage.removeItem('logged_in_username');
+      clearAuthStorage();
     },
   },
 });
