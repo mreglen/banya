@@ -190,6 +190,7 @@ function AddProductRequest() {
     setIsProductModalOpen(false);
     setProductSearch('');
     setIsProductDropdownOpen(false);
+    toast.success('Товар добавлен в черновик. Нажмите «Сохранить заявку»');
   };
 
   const updateItemInList = (index, field, value) => {
@@ -269,6 +270,17 @@ function AddProductRequest() {
         </div>
 
         <div className="bg-white rounded-xl shadow p-4 sm:p-6 space-y-5">
+          {isEditing && requestData && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Вы редактируете заявку #{requestData.id}. Создатель: {requestData.created_by?.full_name || '—'}.
+              Сохранение изменений не создаёт новую заявку.
+            </div>
+          )}
+          {!isEditing && enhancedItems.length > 0 && (
+            <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+              Позиции пока добавлены только в черновик. Заявка будет создана после нажатия «Сохранить заявку».
+            </div>
+          )}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Дата</label>
             <input
@@ -398,7 +410,7 @@ function AddProductRequest() {
             )}
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="sticky bottom-0 z-10 flex justify-end gap-3 pt-3 pb-1 mt-2 bg-white border-t border-gray-100">
             <button
               type="button"
               onClick={() => {

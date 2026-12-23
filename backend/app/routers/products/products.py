@@ -188,6 +188,84 @@ def read_products(
                  joinedload(ProductModel.unit)
              ).all()
 
+@router.get("/units/", response_model=List[UnitOfMeasurementResponse])
+def get_units_of_measurement(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:view')),
+):
+    return db.query(UnitOfMeasurement).all()
+
+@router.post("/units/", response_model=UnitOfMeasurementResponse, status_code=status.HTTP_201_CREATED)
+def create_unit_of_measurement(
+    unit: UnitOfMeasurementBase,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:manage')),
+):
+    """Create a new unit of measurement"""
+    # Check if unit with same name already exists
+    existing = db.query(UnitOfMeasurement).filter(UnitOfMeasurement.name == unit.name).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Единица измерения с таким названием уже существует")
+
+    db_unit = UnitOfMeasurement(
+        name=unit.name,
+        description=unit.description
+    )
+    db.add(db_unit)
+    db.commit()
+    db.refresh(db_unit)
+    return db_unit
+
+@router.put("/units/{unit_id}", response_model=UnitOfMeasurementResponse)
+def update_unit_of_measurement(
+    unit_id: int,
+    unit: UnitOfMeasurementBase,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:manage')),
+):
+    """Update an existing unit of measurement"""
+    db_unit = db.query(UnitOfMeasurement).filter(UnitOfMeasurement.id == unit_id).first()
+    if not db_unit:
+        raise HTTPException(status_code=404, detail="Единица измерения не найдена")
+
+    # Check if new name conflicts with existing unit
+    existing = db.query(UnitOfMeasurement).filter(
+        UnitOfMeasurement.name == unit.name,
+        UnitOfMeasurement.id != unit_id
+    ).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Единица измерения с таким названием уже существует")
+
+    db_unit.name = unit.name
+    db_unit.description = unit.description
+    db.commit()
+    db.refresh(db_unit)
+    return db_unit
+
+@router.delete("/units/{unit_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_unit_of_measurement(
+    unit_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission('storage:manage')),
+):
+    """Delete a unit of measurement"""
+    db_unit = db.query(UnitOfMeasurement).filter(UnitOfMeasurement.id == unit_id).first()
+    if not db_unit:
+        raise HTTPException(status_code=404, detail="Единица измерения не найдена")
+
+    # Check if any products are using this unit
+    products_using_unit = db.query(ProductModel).filter(ProductModel.unit_id == unit_id).count()
+    if products_using_unit > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Невозможно удалить: эту единицу измерения используют {products_using_unit} товаров"
+        )
+
+    db.delete(db_unit)
+    db.commit()
+    return
+
+
 @router.get("/{product_id}", response_model=Product)
 @router.get("/{product_id}/", response_model=Product, include_in_schema=False)
 def read_product(
@@ -350,83 +428,6 @@ def delete_product(
     db.query(Photo).filter(Photo.product_id == product_id).delete()
 
     db.delete(product)
-    db.commit()
-    return
-
-@router.get("/units/", response_model=List[UnitOfMeasurementResponse])
-def get_units_of_measurement(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission('storage:view')),
-):
-    return db.query(UnitOfMeasurement).all()
-
-@router.post("/units/", response_model=UnitOfMeasurementResponse, status_code=status.HTTP_201_CREATED)
-def create_unit_of_measurement(
-    unit: UnitOfMeasurementBase,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission('storage:manage')),
-):
-    """Create a new unit of measurement"""
-    # Check if unit with same name already exists
-    existing = db.query(UnitOfMeasurement).filter(UnitOfMeasurement.name == unit.name).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="Единица измерения с таким названием уже существует")
-
-    db_unit = UnitOfMeasurement(
-        name=unit.name,
-        description=unit.description
-    )
-    db.add(db_unit)
-    db.commit()
-    db.refresh(db_unit)
-    return db_unit
-
-@router.put("/units/{unit_id}", response_model=UnitOfMeasurementResponse)
-def update_unit_of_measurement(
-    unit_id: int,
-    unit: UnitOfMeasurementBase,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission('storage:manage')),
-):
-    """Update an existing unit of measurement"""
-    db_unit = db.query(UnitOfMeasurement).filter(UnitOfMeasurement.id == unit_id).first()
-    if not db_unit:
-        raise HTTPException(status_code=404, detail="Единица измерения не найдена")
-
-    # Check if new name conflicts with existing unit
-    existing = db.query(UnitOfMeasurement).filter(
-        UnitOfMeasurement.name == unit.name,
-        UnitOfMeasurement.id != unit_id
-    ).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="Единица измерения с таким названием уже существует")
-
-    db_unit.name = unit.name
-    db_unit.description = unit.description
-    db.commit()
-    db.refresh(db_unit)
-    return db_unit
-
-@router.delete("/units/{unit_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_unit_of_measurement(
-    unit_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission('storage:manage')),
-):
-    """Delete a unit of measurement"""
-    db_unit = db.query(UnitOfMeasurement).filter(UnitOfMeasurement.id == unit_id).first()
-    if not db_unit:
-        raise HTTPException(status_code=404, detail="Единица измерения не найдена")
-
-    # Check if any products are using this unit
-    products_using_unit = db.query(ProductModel).filter(ProductModel.unit_id == unit_id).count()
-    if products_using_unit > 0:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Невозможно удалить: эту единицу измерения используют {products_using_unit} товаров"
-        )
-
-    db.delete(db_unit)
     db.commit()
     return
 

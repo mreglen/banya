@@ -70,7 +70,7 @@ function ProductRequestsList() {
                 <tr>
                   <th className="px-4 py-3">ID</th>
                   <th className="px-4 py-3">Дата</th>
-                  <th className="px-4 py-3">Автор</th>
+                  <th className="px-4 py-3">Создал</th>
                   <th className="px-4 py-3">Ожидает</th>
                   <th className="px-4 py-3">Подтверждено</th>
                   <th className="px-4 py-3">Отклонено</th>
@@ -116,7 +116,7 @@ function ProductRequestsList() {
                 <div key={req.id} className="border rounded-lg p-4 bg-gray-50">
                   <div className="font-semibold">Заявка #{req.id}</div>
                   <div className="text-sm text-gray-600 mt-1">Дата: {req.date}</div>
-                  <div className="text-sm text-gray-600">Автор: {req.created_by?.full_name || '—'}</div>
+                  <div className="text-sm text-gray-600">Создал: {req.created_by?.full_name || '—'}</div>
                   <div className="text-sm mt-2 flex gap-3">
                     <span className="text-amber-700">Ожидает: {req.pending_count || 0}</span>
                     <span className="text-green-700">OK: {req.approved_count || 0}</span>
